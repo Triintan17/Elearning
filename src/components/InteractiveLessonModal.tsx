@@ -12,14 +12,20 @@ import {
   Check,
   ChevronRight,
   ArrowLeft,
+  Edit3,
+  Download,
+  PlayCircle,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { Course, Lesson } from '../types/index.ts';
-import { evaluateQuizSubmission } from '../utils/learningLogic.ts';
+import { Course, Lesson, UserRole } from '../types/index.ts';
+import { evaluateQuizSubmission, isYouTubeUrl } from '../utils/learningLogic.ts';
 import { EducationalVideoPlayer } from './EducationalVideoPlayer.tsx';
 
 interface InteractiveLessonModalProps {
   course: Course;
+  userRole?: UserRole;
+  studentName?: string;
+  onEditCourseInStudio?: (courseId: string) => void;
   onClose: () => void;
   onAwardPoints: (points: number) => void;
   onCompleteLesson: (courseId: string, lessonId: string) => void;
@@ -27,11 +33,24 @@ interface InteractiveLessonModalProps {
 
 export const InteractiveLessonModal: React.FC<InteractiveLessonModalProps> = ({
   course,
+  userRole = 'siswa',
+  studentName,
+  onEditCourseInStudio,
   onClose,
   onAwardPoints,
   onCompleteLesson,
 }) => {
-  const currentLesson: Lesson = course.lessons[0];
+  const [selectedLessonIdx, setSelectedLessonIdx] = useState<number>(0);
+  const safeLessonIdx = selectedLessonIdx < course.lessons.length ? selectedLessonIdx : 0;
+  const currentLesson: Lesson = course.lessons[safeLessonIdx] || {
+    id: 'fallback',
+    title: course.title,
+    duration: '09:32',
+    videoTime: '00:00 / 09:32',
+    summary: course.description || 'Materi pembelajaran interaktif.',
+    keyPoints: ['Konsep dasar pembelajaran'],
+    quiz: [],
+  };
 
   // Video State
   const [isPlaying, setIsPlaying] = useState<boolean>(true); // Starts playing automatically!
@@ -75,8 +94,13 @@ export const InteractiveLessonModal: React.FC<InteractiveLessonModalProps> = ({
   ]);
   const [newQuestionInput, setNewQuestionInput] = useState('');
 
+  const isYouTubeLesson = Boolean(
+    currentLesson.videoSourceType === 'youtube' || isYouTubeUrl(currentLesson.videoUrl)
+  );
+
   // Handle video playback time advancement dari menit awal (0:00) sampai akhir (9:32)
   useEffect(() => {
+    if (isYouTubeLesson) return;
     let interval: any;
     if (isPlaying) {
       interval = setInterval(() => {
@@ -100,7 +124,7 @@ export const InteractiveLessonModal: React.FC<InteractiveLessonModalProps> = ({
       }, 1000 / playbackSpeed);
     }
     return () => clearInterval(interval);
-  }, [isPlaying, playbackSpeed, durationSec]);
+  }, [isYouTubeLesson, isPlaying, playbackSpeed, durationSec]);
 
   const handleSpeedToggle = () => {
     const speeds = [0.75, 1, 1.25, 1.5, 2];
@@ -151,8 +175,8 @@ export const InteractiveLessonModal: React.FC<InteractiveLessonModalProps> = ({
       ...prev,
       {
         id: `d-${Date.now()}`,
-        author: 'Ahmad Rizky Pratama',
-        role: 'Siswa',
+        author: studentName || 'Siswa NusantaraEdu',
+        role: userRole === 'guru' ? 'Guru' : 'Siswa',
         text: newQuestionInput.trim(),
         time: 'Baru saja',
         reply: 'Pertanyaan bagus! Guru akan segera meninjau pertanyaan ini dalam 15 menit.',
@@ -195,6 +219,20 @@ export const InteractiveLessonModal: React.FC<InteractiveLessonModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {userRole === 'guru' && onEditCourseInStudio && (
+              <button
+                onClick={() => {
+                  onEditCourseInStudio(course.id);
+                  onClose();
+                }}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                title="Edit materi & unggah video di Studio Admin"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Edit Materi / Upload Video</span>
+                <span className="sm:hidden">Edit</span>
+              </button>
+            )}
             <button
               onClick={onClose}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#FF5A26] border border-orange-200 text-xs font-bold transition-all shadow-2xs"
@@ -216,6 +254,37 @@ export const InteractiveLessonModal: React.FC<InteractiveLessonModalProps> = ({
 
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
+          {/* Playlist Switcher when course has multiple lessons */}
+          {course.lessons.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+                Daftar Modul ({course.lessons.length}):
+              </span>
+              {course.lessons.map((lsn, idx) => (
+                <button
+                  key={lsn.id}
+                  onClick={() => {
+                    setSelectedLessonIdx(idx);
+                    setCurrentTimeSec(0);
+                    setHasCompletedVideo(false);
+                    setIsPlaying(true);
+                    setQuizSubmitted(false);
+                    setSelectedAnswers({});
+                    setQuizResult(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors duration-75 cursor-pointer ${
+                    safeLessonIdx === idx
+                      ? 'bg-[#FF5A26] text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  <PlayCircle className="w-3.5 h-3.5" />
+                  <span>{idx + 1}. {lsn.title}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* 1. VISUAL EDUCATIONAL VIDEO PLAYER WITH AUDIO NARRATION */}
           <EducationalVideoPlayer
             course={course}
@@ -326,6 +395,30 @@ export const InteractiveLessonModal: React.FC<InteractiveLessonModalProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {currentLesson.attachmentName && (
+                  <div className="p-3.5 rounded-2xl bg-purple-50 border border-purple-200/70 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <FileText className="w-5 h-5 text-purple-600 shrink-0" />
+                      <div>
+                        <p className="text-xs font-extrabold text-purple-950">
+                          {currentLesson.attachmentName}
+                        </p>
+                        <p className="text-[10px] text-purple-700">
+                          Lampiran Handout Materi Guru ({currentLesson.attachmentSize || 'PDF'})
+                        </p>
+                      </div>
+                    </div>
+                    <a
+                      href={currentLesson.attachmentUrl || '#'}
+                      download={currentLesson.attachmentName}
+                      className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold flex items-center gap-1.5 shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Unduh Berkas</span>
+                    </a>
+                  </div>
+                )}
               </div>
             )}
 

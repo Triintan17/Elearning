@@ -1,4 +1,12 @@
-import { Course, CompetencyScore } from '../types/index.ts';
+import {
+  Course,
+  CompetencyScore,
+  Lesson,
+  Assignment,
+  StudentSubmissionMode,
+  UserProfile,
+  StudentAssignmentSubmission,
+} from '../types/index.ts';
 
 /**
  * Calculates student level based on gamified XP / points.
@@ -327,25 +335,33 @@ export interface RoleCapability {
   badgeTitle: string;
   allowedNavTabs: string[];
   canGradeAssignments: boolean;
+  canManageContent: boolean;
+  canEditMaterials: boolean;
+  canUploadVideos: boolean;
+  canDeleteItems: boolean;
   canSubmitExcuses: boolean;
   canAccessVirtualLab: boolean;
   description: string;
 }
 
 /**
- * Returns capabilities and permissions tailored for each role: Siswa, Guru, and Orang Tua (Wali).
+ * Returns capabilities and permissions tailored for each role: Siswa, Guru (Admin), and Orang Tua (Wali).
  */
 export function getRoleCapabilities(role: 'siswa' | 'guru' | 'wali'): RoleCapability {
   switch (role) {
     case 'guru':
       return {
         role: 'guru',
-        badgeTitle: 'Pendidik & Wali Kelas',
-        allowedNavTabs: ['overview', 'lessons', 'assignments', 'attendance', 'lab', 'skill-graph', 'leaderboard', 'docs'],
+        badgeTitle: 'Admin & Guru Pengajar',
+        allowedNavTabs: ['overview', 'admin-studio', 'calendar', 'lessons', 'community', 'ptn-report', 'assignments', 'attendance', 'lab', 'skill-graph', 'leaderboard', 'messages', 'docs', 'settings'],
         canGradeAssignments: true,
+        canManageContent: true,
+        canEditMaterials: true,
+        canUploadVideos: true,
+        canDeleteItems: true,
         canSubmitExcuses: false,
         canAccessVirtualLab: true,
-        description: 'Akses penuh administrasi nilai, penilaian tugas siswa, validasi presensi, dan simulasi lab.',
+        description: 'Akses penuh Admin & Pendidik: unggah/edit materi & video, kelola tugas & rubrik nilai, atur jadwal, dan verifikasi presensi kelas.',
       };
     case 'wali':
       return {
@@ -353,6 +369,10 @@ export function getRoleCapabilities(role: 'siswa' | 'guru' | 'wali'): RoleCapabi
         badgeTitle: 'Orang Tua / Wali Murid',
         allowedNavTabs: ['parent-portal', 'attendance', 'skill-graph', 'messages', 'docs'],
         canGradeAssignments: false,
+        canManageContent: false,
+        canEditMaterials: false,
+        canUploadVideos: false,
+        canDeleteItems: false,
         canSubmitExcuses: true,
         canAccessVirtualLab: false,
         description: 'Pemantauan real-time perkembangan anak: kehadiran harian, grafik nilai, surat izin digital, dan SPP.',
@@ -364,6 +384,10 @@ export function getRoleCapabilities(role: 'siswa' | 'guru' | 'wali'): RoleCapabi
         badgeTitle: 'Siswa / Murid',
         allowedNavTabs: ['overview', 'lessons', 'assignments', 'attendance', 'achievements', 'lab', 'skill-graph', 'leaderboard', 'certificates', 'messages', 'docs'],
         canGradeAssignments: false,
+        canManageContent: false,
+        canEditMaterials: false,
+        canUploadVideos: false,
+        canDeleteItems: false,
         canSubmitExcuses: false,
         canAccessVirtualLab: true,
         description: 'Akses belajar modul interaktif, pemutaran video berpenjelasan suara, pengerjaan tugas, presensi mandiri, dan lab sains.',
@@ -701,11 +725,39 @@ export function validateLoginCredentials(
   }
 
   let matchedRole: 'siswa' | 'guru' | 'wali' = preferredRole || 'siswa';
-  if (cleanId.includes('guru') || cleanId.includes('19820412') || cleanId.includes('siti')) {
+  if (
+    cleanId.includes('guru') ||
+    cleanId.includes('19820412') ||
+    cleanId.includes('19790817') ||
+    cleanId.includes('19881104') ||
+    cleanId.includes('19850622') ||
+    cleanId.includes('19900219') ||
+    cleanId.includes('siti') ||
+    cleanId.includes('scott') ||
+    cleanId.includes('ratna') ||
+    cleanId.includes('nurul') ||
+    cleanId.includes('gunawan')
+  ) {
     matchedRole = 'guru';
-  } else if (cleanId.includes('wali') || cleanId.includes('hendra') || cleanId.includes('orangtua')) {
+  } else if (
+    cleanId.includes('wali') ||
+    cleanId.includes('orangtua') ||
+    cleanId.includes('hendra') ||
+    cleanId.includes('kartika') ||
+    cleanId.includes('bambang') ||
+    cleanId.includes('ratih') ||
+    cleanId.includes('agung')
+  ) {
     matchedRole = 'wali';
-  } else if (cleanId.includes('siswa') || cleanId.includes('10214890') || cleanId.includes('rizky')) {
+  } else if (
+    cleanId.includes('siswa') ||
+    cleanId.includes('1021489') ||
+    cleanId.includes('rizky') ||
+    cleanId.includes('nabila') ||
+    cleanId.includes('farhan') ||
+    cleanId.includes('kirana') ||
+    cleanId.includes('dimas')
+  ) {
     matchedRole = 'siswa';
   }
 
@@ -715,5 +767,510 @@ export function validateLoginCredentials(
   };
 }
 
+/**
+ * Matches a login identifier (NIS, NIP, WALI-*, email, or name) against live registered rosters.
+ */
+export function matchAccountByIdentifier(
+  identifier: string,
+  accounts: {
+    students: UserProfile[];
+    teachers: UserProfile[];
+    parents: UserProfile[];
+  }
+): { role: 'siswa' | 'guru' | 'wali'; userId: string } | null {
+  const clean = (identifier || '').trim().toLowerCase();
+  if (!clean) return null;
 
+  const matchProfile = (p: UserProfile): boolean => {
+    const nis = p.nis.toLowerCase();
+    const email = (p.email || '').toLowerCase();
+    const fullName = p.name.toLowerCase();
+    const firstWord = fullName.replace(/^(dra\.|dr\.|bpk\.|ibu|ust\.|drs\.)\s*/i, '').split(/[\s,]+/)[0] || '';
+    if (clean === nis || (email && clean === email) || clean === fullName) return true;
+    if (nis.length >= 6 && clean.includes(nis)) return true;
+    if (email && clean.includes(email)) return true;
+    if (firstWord.length >= 3 && clean.includes(firstWord)) return true;
+    return false;
+  };
+
+  // Prioritize explicit prefix checks first so "wali.hendra" doesn't collide with "guru.hendra"
+  if (clean.startsWith('wali') || clean.includes('wali.')) {
+    const pMatch = accounts.parents.find(matchProfile);
+    if (pMatch) return { role: 'wali', userId: pMatch.id };
+  }
+  if (clean.startsWith('guru') || clean.includes('guru.')) {
+    const tMatch = accounts.teachers.find(matchProfile);
+    if (tMatch) return { role: 'guru', userId: tMatch.id };
+  }
+
+  const matchedParent = accounts.parents.find(
+    (p) =>
+      p.nis.toLowerCase() === clean ||
+      (p.email && p.email.toLowerCase() === clean) ||
+      (clean.includes('wali') && matchProfile(p))
+  );
+  if (matchedParent) return { role: 'wali', userId: matchedParent.id };
+
+  const matchedTeacher = accounts.teachers.find(matchProfile);
+  if (matchedTeacher) return { role: 'guru', userId: matchedTeacher.id };
+
+  const matchedStudent = accounts.students.find(matchProfile);
+  if (matchedStudent) return { role: 'siswa', userId: matchedStudent.id };
+
+  const fallbackParent = accounts.parents.find(matchProfile);
+  if (fallbackParent) return { role: 'wali', userId: fallbackParent.id };
+
+  return null;
+}
+
+export interface ValidationOutcome {
+  isValid: boolean;
+  errorMessage?: string;
+}
+
+/**
+ * Validates Admin/Guru course or lesson upload input before saving.
+ */
+export function validateCourseMaterialInput(input: {
+  title: string;
+  category?: string;
+  summary?: string;
+  duration?: string;
+}): ValidationOutcome {
+  const title = (input.title || '').trim();
+  if (title.length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Judul materi atau mata pelajaran harus minimal 3 karakter.',
+    };
+  }
+
+  if (input.category !== undefined && !input.category.trim()) {
+    return {
+      isValid: false,
+      errorMessage: 'Kategori mata pelajaran harus dipilih.',
+    };
+  }
+
+  if (input.summary !== undefined && input.summary.trim().length < 10) {
+    return {
+      isValid: false,
+      errorMessage: 'Ringkasan materi minimal 10 karakter agar jelas dipelajari siswa.',
+    };
+  }
+
+  return { isValid: true };
+}
+
+/**
+ * Validates Admin/Guru assignment creation or edit input.
+ */
+export function validateAssignmentInput(input: {
+  title: string;
+  subject: string;
+  dueDate: string;
+  maxScore: number;
+}): ValidationOutcome {
+  if (!(input.title || '').trim() || input.title.trim().length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Judul tugas minimal 3 karakter.',
+    };
+  }
+  if (!(input.subject || '').trim()) {
+    return {
+      isValid: false,
+      errorMessage: 'Mata pelajaran wajib diisi.',
+    };
+  }
+  if (!(input.dueDate || '').trim()) {
+    return {
+      isValid: false,
+      errorMessage: 'Batas tenggat waktu tugas wajib diisi.',
+    };
+  }
+  if (!Number.isFinite(input.maxScore) || input.maxScore < 10 || input.maxScore > 100) {
+    return {
+      isValid: false,
+      errorMessage: 'Skor maksimal tugas harus berada di antara 10 hingga 100.',
+    };
+  }
+  return { isValid: true };
+}
+
+/**
+ * Inserts or updates a lesson inside a course and keeps lesson counters consistent.
+ */
+export function upsertLessonInCourse(course: Course, lesson: Lesson): Course {
+  const existingIdx = course.lessons.findIndex((l) => l.id === lesson.id);
+  const nextLessons =
+    existingIdx >= 0
+      ? course.lessons.map((l) => (l.id === lesson.id ? lesson : l))
+      : [...course.lessons, lesson];
+
+  const nextTotal = Math.max(course.totalLessons, nextLessons.length);
+  const nextCompleted = Math.min(course.completedLessons, nextTotal);
+
+  return {
+    ...course,
+    lessons: nextLessons,
+    totalLessons: nextTotal,
+    completedLessons: nextCompleted,
+    progressPercent: calculateCourseProgress(nextCompleted, nextTotal),
+  };
+}
+
+/**
+ * Removes a lesson from a course safely (keeps at least 0 or updates totals).
+ */
+export function deleteLessonFromCourse(course: Course, lessonId: string): Course {
+  const nextLessons = course.lessons.filter((l) => l.id !== lessonId);
+  const nextTotal = Math.max(nextLessons.length, course.totalLessons > nextLessons.length ? course.totalLessons - 1 : nextLessons.length);
+  const nextCompleted = Math.min(course.completedLessons, nextTotal);
+
+  return {
+    ...course,
+    lessons: nextLessons,
+    totalLessons: nextTotal,
+    completedLessons: nextCompleted,
+    progressPercent: calculateCourseProgress(nextCompleted, nextTotal),
+  };
+}
+
+/**
+ * Inserts or updates an assignment in the assignment list.
+ */
+export function upsertAssignmentInList(list: Assignment[], assignment: Assignment): Assignment[] {
+  const exists = list.some((item) => item.id === assignment.id);
+  if (exists) {
+    return list.map((item) => (item.id === assignment.id ? assignment : item));
+  }
+  return [assignment, ...list];
+}
+
+/**
+ * Deletes an assignment from the assignment list by ID.
+ */
+export function deleteAssignmentFromList(list: Assignment[], assignmentId: string): Assignment[] {
+  return list.filter((item) => item.id !== assignmentId);
+}
+
+export const MAX_STUDENT_ASSIGNMENT_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
+
+/**
+ * Counts words and characters cleanly for the student typed-assignment workspace.
+ */
+export function countWordsAndChars(text: string): { words: number; chars: number } {
+  const raw = text || '';
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { words: 0, chars: raw.length };
+  }
+  return {
+    words: trimmed.split(/\s+/).length,
+    chars: raw.length,
+  };
+}
+
+/**
+ * Validates student assignment submission across text-only, file-only, or combined modes.
+ */
+export function validateStudentAssignmentSubmission(input: {
+  mode: StudentSubmissionMode;
+  answerText: string;
+  hasFile: boolean;
+  fileSizeBytes?: number;
+}): ValidationOutcome {
+  const trimmedAnswer = (input.answerText || '').trim();
+
+  if (
+    input.hasFile &&
+    input.fileSizeBytes !== undefined &&
+    input.fileSizeBytes > MAX_STUDENT_ASSIGNMENT_FILE_BYTES
+  ) {
+    return {
+      isValid: false,
+      errorMessage: 'Ukuran berkas melebihi batas maksimal 25 MB.',
+    };
+  }
+
+  if (input.mode === 'text') {
+    if (trimmedAnswer.length < 5) {
+      return {
+        isValid: false,
+        errorMessage: 'Ketik jawaban Anda minimal 5 karakter sebelum mengirim tugas.',
+      };
+    }
+    return { isValid: true };
+  }
+
+  if (input.mode === 'file') {
+    if (!input.hasFile) {
+      return {
+        isValid: false,
+        errorMessage: 'Unggah minimal satu berkas tugas (PDF, DOCX, ZIP, atau Foto).',
+      };
+    }
+    return { isValid: true };
+  }
+
+  // mode === 'both'
+  if (!input.hasFile && trimmedAnswer.length < 5) {
+    return {
+      isValid: false,
+      errorMessage: 'Lampirkan berkas tugas dan ketik jawaban minimal 5 karakter.',
+    };
+  }
+  if (!input.hasFile) {
+    return {
+      isValid: false,
+      errorMessage: 'Mode Ketik + Upload membutuhkan berkas lampiran. Pilih berkas atau ganti ke mode Ketik Jawaban.',
+    };
+  }
+  if (trimmedAnswer.length < 5) {
+    return {
+      isValid: false,
+      errorMessage: 'Mode Ketik + Upload membutuhkan jawaban tertulis minimal 5 karakter.',
+    };
+  }
+
+  return { isValid: true };
+}
+
+/**
+ * Extracts an 11-character YouTube video ID from watch, youtu.be, shorts, live, or embed URLs.
+ */
+export function extractYouTubeVideoId(url: string): string | null {
+  const raw = (url || '').trim();
+  if (!raw) return null;
+
+  try {
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    const parsed = new URL(normalized);
+    const host = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+
+    let candidate: string | null = null;
+
+    if (host === 'youtu.be') {
+      candidate = parsed.pathname.split('/').filter(Boolean)[0] || null;
+    } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      const segments = parsed.pathname.split('/').filter(Boolean);
+      if (parsed.pathname === '/watch' || parsed.searchParams.has('v')) {
+        candidate = parsed.searchParams.get('v');
+      } else if (
+        segments.length >= 2 &&
+        (segments[0] === 'embed' || segments[0] === 'shorts' || segments[0] === 'live' || segments[0] === 'v')
+      ) {
+        candidate = segments[1];
+      }
+    }
+
+    if (candidate && /^[A-Za-z0-9_-]{11}$/.test(candidate)) {
+      return candidate;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function isYouTubeUrl(url?: string): boolean {
+  return Boolean(url && extractYouTubeVideoId(url));
+}
+
+export function getYouTubeEmbedUrl(url?: string): string | null {
+  if (!url) return null;
+  const id = extractYouTubeVideoId(url);
+  return id ? `https://www.youtube.com/embed/${id}?rel=0&modestbranding=1` : null;
+}
+
+export function getYouTubeThumbnailUrl(url?: string): string | null {
+  if (!url) return null;
+  const id = extractYouTubeVideoId(url);
+  return id ? `https://img.youtube.com/vi/${id}/hqdefault.jpg` : null;
+}
+
+/**
+ * Validates new student creation input from Guru Admin Studio.
+ */
+export function validateNewStudentInput(
+  input: { name: string; nis: string; className: string },
+  existingStudents: Array<{ nis: string }>
+): ValidationOutcome {
+  const cleanName = (input.name || '').trim();
+  const cleanNis = (input.nis || '').trim();
+  const cleanClass = (input.className || '').trim();
+
+  if (cleanName.length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Nama lengkap siswa harus minimal 3 karakter.',
+    };
+  }
+  if (!/^\d{6,12}$/.test(cleanNis)) {
+    return {
+      isValid: false,
+      errorMessage: 'NIS siswa harus berupa angka 6 hingga 12 digit.',
+    };
+  }
+  if (existingStudents.some((s) => s.nis === cleanNis)) {
+    return {
+      isValid: false,
+      errorMessage: `NIS ${cleanNis} sudah terdaftar pada siswa lain.`,
+    };
+  }
+  if (cleanClass.length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Nama kelas siswa wajib diisi (contoh: Kelas XII MIPA 2).',
+    };
+  }
+  return { isValid: true };
+}
+
+/**
+ * Resolves a specific student's submission state for a given assignment, falling back to default fields for usr-001.
+ */
+export function resolveStudentAssignmentState(
+  assignment: Assignment,
+  student: Pick<UserProfile, 'id' | 'name' | 'className'>
+): StudentAssignmentSubmission {
+  const mapped = assignment.submissionsByStudent?.[student.id];
+  if (mapped) {
+    return mapped;
+  }
+
+  // Backward-compatibility fallback for default first student (usr-001) when no per-student entry exists
+  if (student.id === 'usr-001') {
+    return {
+      studentId: student.id,
+      studentName: student.name,
+      studentClass: student.className,
+      status: assignment.status,
+      submissionMode: assignment.submissionMode,
+      studentAnswer: assignment.studentAnswer,
+      studentAttachmentName: assignment.studentAttachmentName,
+      studentAttachmentSize: assignment.studentAttachmentSize,
+      studentAttachmentUrl: assignment.studentAttachmentUrl,
+      studentAttachmentType: assignment.studentAttachmentType,
+      score: assignment.score,
+      teacherFeedback: assignment.teacherFeedback,
+      submittedAt: assignment.submittedAt,
+    };
+  }
+
+  return {
+    studentId: student.id,
+    studentName: student.name,
+    studentClass: student.className,
+    status: 'belum_dikumpulkan',
+  };
+}
+
+/**
+ * Validates new teacher registration input from Admin Studio.
+ */
+export function validateNewTeacherInput(
+  input: { name: string; nip: string; subjectSpecialty: string; className: string },
+  existingTeachers: Array<{ nis: string }>
+): ValidationOutcome {
+  const cleanName = (input.name || '').trim();
+  const cleanNip = (input.nip || '').trim();
+  const cleanSubject = (input.subjectSpecialty || '').trim();
+  const cleanClass = (input.className || '').trim();
+
+  if (cleanName.length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Nama lengkap guru harus minimal 3 karakter.',
+    };
+  }
+  if (!/^\d{6,18}$/.test(cleanNip)) {
+    return {
+      isValid: false,
+      errorMessage: 'NIP / Kode Pengajar harus berupa angka 6 hingga 18 digit.',
+    };
+  }
+  if (existingTeachers.some((t) => t.nis === cleanNip)) {
+    return {
+      isValid: false,
+      errorMessage: `NIP ${cleanNip} sudah terdaftar pada guru pengajar lain.`,
+    };
+  }
+  if (cleanSubject.length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Bidang mata pelajaran yang diampu wajib diisi.',
+    };
+  }
+  if (cleanClass.length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Jabatan / Kelas binaan wajib diisi.',
+    };
+  }
+  return { isValid: true };
+}
+
+/**
+ * Validates new parent/guardian registration input linked to a student.
+ */
+export function validateNewParentInput(
+  input: { name: string; childNis: string; childName: string },
+  existingParents: Array<{ name: string; childNis?: string }>
+): ValidationOutcome {
+  const cleanName = (input.name || '').trim();
+  const cleanChildNis = (input.childNis || '').trim();
+  const cleanChildName = (input.childName || '').trim();
+
+  if (cleanName.length < 3) {
+    return {
+      isValid: false,
+      errorMessage: 'Nama lengkap orang tua / wali harus minimal 3 karakter.',
+    };
+  }
+  if (!cleanChildNis || !cleanChildName) {
+    return {
+      isValid: false,
+      errorMessage: 'Pilih siswa yang terhubung dengan akun wali murid ini.',
+    };
+  }
+  if (
+    existingParents.some(
+      (p) => p.name.trim().toLowerCase() === cleanName.toLowerCase() && p.childNis === cleanChildNis
+    )
+  ) {
+    return {
+      isValid: false,
+      errorMessage: `Wali "${cleanName}" untuk siswa tersebut sudah terdaftar.`,
+    };
+  }
+  return { isValid: true };
+}
+
+/**
+ * Resolves the child student profile linked to an active parent/guardian account.
+ */
+export function resolveParentLinkedChild(
+  parent: Pick<UserProfile, 'childId' | 'childNis' | 'childName'> | undefined,
+  students: UserProfile[]
+): UserProfile | undefined {
+  if (!students || students.length === 0) return undefined;
+  if (!parent) return students[0];
+
+  if (parent.childId) {
+    const byId = students.find((s) => s.id === parent.childId);
+    if (byId) return byId;
+  }
+  if (parent.childNis) {
+    const byNis = students.find((s) => s.nis === parent.childNis);
+    if (byNis) return byNis;
+  }
+  if (parent.childName) {
+    const targetName = parent.childName.trim().toLowerCase();
+    const byName = students.find((s) => s.name.trim().toLowerCase() === targetName);
+    if (byName) return byName;
+  }
+  return students[0];
+}
 

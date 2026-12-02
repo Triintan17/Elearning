@@ -7,13 +7,14 @@ import {
   ChevronDown,
   UserCheck,
   GraduationCap,
-  Sparkles,
+  ShieldCheck,
   CheckCircle2,
   Home,
   ArrowLeft,
   LogOut,
 } from 'lucide-react';
 import { UserProfile, UserRole } from '../types/index.ts';
+import { UserAvatar } from './UserAvatar.tsx';
 
 interface HeaderProps {
   currentTabName: string;
@@ -21,7 +22,13 @@ interface HeaderProps {
   searchQuery: string;
   onSearchChange: (q: string) => void;
   currentUser: UserProfile;
+  students?: UserProfile[];
+  teachers?: UserProfile[];
+  parents?: UserProfile[];
   onSwitchRole: (role: UserRole) => void;
+  onSelectStudent?: (studentId: string) => void;
+  onSelectTeacher?: (teacherId: string) => void;
+  onSelectParent?: (parentId: string) => void;
   onOpenMobileSidebar: () => void;
   onOpenMessagesTab: () => void;
   onSelectSubject?: (subjectCode: string) => void;
@@ -35,7 +42,13 @@ export const Header: React.FC<HeaderProps> = ({
   searchQuery,
   onSearchChange,
   currentUser,
+  students = [],
+  teachers = [],
+  parents = [],
   onSwitchRole,
+  onSelectStudent,
+  onSelectTeacher,
+  onSelectParent,
   onOpenMobileSidebar,
   onOpenMessagesTab,
   onNavigateTab,
@@ -43,15 +56,22 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [menuRoleTab, setMenuRoleTab] = useState<UserRole>(currentUser.role);
   const notifRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (showUserMenu) {
+      setMenuRoleTab(currentUser.role);
+    }
+  }, [showUserMenu, currentUser.role]);
 
   const [notificationsList, setNotificationsList] = useState([
     {
       id: 'n1',
       title: 'Tugas Kalkulus Dinilai',
-      desc: 'Nilai Anda: 95/100 (Predikat A). Catatan dari Bu Siti tersedia.',
-      time: '10 menit yang lalu',
+      desc: 'Nilai terbaru telah masuk ke buku rapor digital Anda.',
+      time: '10 menit lalu',
       unread: true,
       targetTab: 'assignments',
       category: 'Tugas',
@@ -59,8 +79,8 @@ export const Header: React.FC<HeaderProps> = ({
     {
       id: 'n2',
       title: 'Presensi Otomatis Tercatat',
-      desc: 'Kehadiran Anda di sesi Fisika Optika telah terverifikasi sistem.',
-      time: '1 jam yang lalu',
+      desc: 'Kehadiran sesi Fisika Optika telah terverifikasi sistem.',
+      time: '1 jam lalu',
       unread: true,
       targetTab: 'attendance',
       category: 'Presensi',
@@ -68,7 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
     {
       id: 'n3',
       title: 'Pencapaian Baru: 50 Hari Streak!',
-      desc: 'Selamat! Anda memperoleh 50 Poin XP dan Badge Pelajar Disiplin.',
+      desc: 'Anda memperoleh 50 Poin XP dan Badge Pelajar Disiplin.',
       time: 'Kemarin',
       unread: false,
       targetTab: 'achievements',
@@ -103,36 +123,45 @@ export const Header: React.FC<HeaderProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const unreadNotifCount = notificationsList.filter((n) => n.unread).length;
+  const shortDisplayName = currentUser.name
+    .replace(/^(Dra\.|Dr\.|Bpk\.|Ibu|Ust\.|Drs\.)\s*/i, '')
+    .split(' ')
+    .slice(0, 2)
+    .join(' ');
+
   return (
-    <header className="h-20 bg-white/80 backdrop-blur-xl border-b border-slate-200/60 px-4 md:px-8 flex items-center justify-between sticky top-0 z-30">
+    <header className="h-20 bg-white/85 backdrop-blur-xl border-b border-slate-200/70 px-4 md:px-8 flex items-center justify-between gap-3 sticky top-0 z-30">
       {/* Left zone: Mobile toggle, Kembali ke Beranda CTA & Title */}
-      <div className="flex items-center gap-2.5 sm:gap-4">
+      <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
         <button
+          type="button"
           onClick={onOpenMobileSidebar}
           aria-label="Buka menu navigasi"
-          className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden"
+          className="p-2 rounded-xl text-slate-600 hover:bg-slate-100 lg:hidden shrink-0 cursor-pointer"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        {/* Tombol Kembali ke Beranda yang selalu siap ditekan */}
         {currentTab && currentTab !== 'overview' && onNavigateTab && (
           <button
+            type="button"
             onClick={() => onNavigateTab('overview')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFF3EB] hover:bg-[#FFE6D9] text-[#FF5A26] border border-[#FFD9C6] text-xs font-bold transition-all shadow-2xs hover:scale-102"
-            title="Klik untuk kembali ke Beranda (Dashboard Utama)"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-[#FF5A26] border border-orange-200/80 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            title="Kembali ke Beranda"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
             <span className="hidden sm:inline">Kembali ke Beranda</span>
             <span className="sm:hidden">Beranda</span>
           </button>
         )}
 
-        <div>
-          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400">
             <button
+              type="button"
               onClick={() => onNavigateTab && onNavigateTab('overview')}
-              className="hover:text-[#FF5A26] transition-colors flex items-center gap-1"
+              className="hover:text-[#FF5A26] transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Home className="w-3 h-3 text-[#FF5A26]" />
               <span>Beranda</span>
@@ -140,19 +169,20 @@ export const Header: React.FC<HeaderProps> = ({
             {currentTab !== 'overview' && (
               <>
                 <span className="text-slate-300">/</span>
-                <span className="text-slate-600 truncate max-w-[120px] sm:max-w-none">{currentTabName}</span>
+                <span className="text-slate-600 truncate max-w-[140px] sm:max-w-none">
+                  {currentTabName}
+                </span>
               </>
             )}
           </div>
-          <h1 className="text-lg md:text-xl font-extrabold text-slate-900 capitalize tracking-tight leading-snug">
+          <h1 className="font-display text-base sm:text-lg md:text-xl font-extrabold text-slate-900 tracking-tight leading-snug truncate">
             {currentTabName}
           </h1>
         </div>
       </div>
 
-      {/* Middle & Right zone: Search bar, role switcher, icons, and profile */}
-      <div className="flex items-center gap-3 md:gap-5">
-        {/* Search input with ⌘K badge */}
+      {/* Middle & Right zone: Search bar, multi-account switcher, icons, and avatar */}
+      <div className="flex items-center gap-2.5 md:gap-4 shrink-0">
         <div className="relative hidden md:flex items-center">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none" />
           <input
@@ -160,216 +190,274 @@ export const Header: React.FC<HeaderProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Cari materi, tugas, guru, atau kelas..."
-            className="w-64 lg:w-80 h-10 pl-10 pr-12 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF5A26] focus:bg-white focus:ring-2 focus:ring-[#FF5A26]/10 transition-all"
+            className="w-56 lg:w-72 h-10 pl-10 pr-12 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF5A26] focus:bg-white transition-all"
           />
-          <kbd className="absolute right-3 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-500 shadow-2xs pointer-events-none">
+          <kbd className="absolute right-3 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-white border border-slate-200 text-slate-500 pointer-events-none">
             ⌘K
           </kbd>
         </div>
 
-        {/* Role Switcher Pill */}
+        {/* Multi-Role & Multi-Account Switcher */}
         <div className="relative" ref={userRef}>
           <button
+            type="button"
             onClick={() => setShowUserMenu(!showUserMenu)}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 border border-slate-200/60 transition-colors text-xs font-bold text-slate-700"
-            title="Ganti Mode Pengguna (Siswa / Guru / Orang Tua)"
+            className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 border border-slate-200/80 transition-colors text-xs font-bold text-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+            title="Ganti Akun Siswa / Guru / Orang Tua"
           >
             {currentUser.role === 'siswa' ? (
-              <>
-                <GraduationCap className="w-4 h-4 text-[#FF5A26]" />
-                <span className="hidden sm:inline">Mode Siswa</span>
-              </>
+              <GraduationCap className="w-4 h-4 text-[#FF5A26] shrink-0" />
             ) : currentUser.role === 'guru' ? (
-              <>
-                <UserCheck className="w-4 h-4 text-emerald-600" />
-                <span className="hidden sm:inline">Mode Guru</span>
-              </>
+              <UserCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             ) : (
-              <>
-                <Sparkles className="w-4 h-4 text-purple-600" />
-                <span className="hidden sm:inline">Mode Orang Tua</span>
-              </>
+              <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
             )}
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            <span className="hidden sm:inline truncate max-w-[135px]">{shortDisplayName}</span>
+            <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
           </button>
 
-          {/* Role switcher dropdown */}
           {showUserMenu && (
-            <div className="absolute right-0 mt-2 w-72 glass-card rounded-3xl shadow-2xl border border-white/80 p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
-              <div className="px-3 py-2 border-b border-slate-100">
-                <p className="text-[10px] font-extrabold text-slate-400 uppercase tracking-wider">
-                  Beralih Peran Pengguna
+            <div className="absolute right-0 mt-2 w-84 max-w-[calc(100vw-2rem)] bg-white rounded-3xl shadow-2xl border border-slate-200/90 p-3.5 z-50">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Pilih Akun Pengguna
                 </p>
+                <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                  {students.length + teachers.length + parents.length} Akun
+                </span>
               </div>
 
-              <div className="p-1 space-y-1">
-                {/* Siswa Option */}
+              {/* 3 Role Tabs inside Switcher */}
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl my-2.5">
                 <button
-                  onClick={() => {
-                    onSwitchRole('siswa');
-                    setShowUserMenu(false);
-                  }}
-                  className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition-colors ${
-                    currentUser.role === 'siswa'
-                      ? 'bg-[#FFF3EB] text-[#FF5A26]'
-                      : 'hover:bg-slate-50 text-slate-700'
+                  type="button"
+                  onClick={() => setMenuRoleTab('siswa')}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer tabular-nums ${
+                    menuRoleTab === 'siswa'
+                      ? 'bg-white text-[#FF5A26] shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <div className="w-8 h-8 rounded-lg bg-[#FFE6DB] flex items-center justify-center text-[#FF5A26] shrink-0">
-                    <GraduationCap className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold truncate">Ahmad Rizky Pratama</p>
-                    <p className="text-[10px] text-slate-500 truncate">Siswa XII MIPA 1</p>
-                  </div>
-                  {currentUser.role === 'siswa' && (
-                    <CheckCircle2 className="w-4 h-4 text-[#FF5A26] shrink-0" />
-                  )}
+                  Siswa ({students.length})
                 </button>
-
-                {/* Guru Option */}
                 <button
-                  onClick={() => {
-                    onSwitchRole('guru');
-                    setShowUserMenu(false);
-                  }}
-                  className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition-colors ${
-                    currentUser.role === 'guru'
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : 'hover:bg-slate-50 text-slate-700'
+                  type="button"
+                  onClick={() => setMenuRoleTab('guru')}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer tabular-nums ${
+                    menuRoleTab === 'guru'
+                      ? 'bg-white text-emerald-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <div className="w-8 h-8 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
-                    <UserCheck className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold truncate">Dra. Siti Rahmawati, M.Pd</p>
-                    <p className="text-[10px] text-slate-500 truncate">Guru & Wali Kelas XII</p>
-                  </div>
-                  {currentUser.role === 'guru' && (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  )}
+                  Guru ({teachers.length})
                 </button>
-
-                {/* Orang Tua / Wali Option */}
                 <button
-                  onClick={() => {
-                    onSwitchRole('wali');
-                    setShowUserMenu(false);
-                  }}
-                  className={`w-full flex items-center gap-3 p-2.5 rounded-xl text-left transition-colors ${
-                    currentUser.role === 'wali'
-                      ? 'bg-purple-50 text-purple-700'
-                      : 'hover:bg-slate-50 text-slate-700'
+                  type="button"
+                  onClick={() => setMenuRoleTab('wali')}
+                  className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition-colors cursor-pointer tabular-nums ${
+                    menuRoleTab === 'wali'
+                      ? 'bg-white text-indigo-700 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  <div className="w-8 h-8 rounded-lg bg-purple-100 flex items-center justify-center text-purple-700 shrink-0">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold truncate">Bpk. Hendra Pratama, S.E</p>
-                    <p className="text-[10px] text-slate-500 truncate">Orang Tua / Wali Murid</p>
-                  </div>
-                  {currentUser.role === 'wali' && (
-                    <CheckCircle2 className="w-4 h-4 text-purple-600 shrink-0" />
-                  )}
+                  Wali ({parents.length})
                 </button>
-
-                {/* Logout Action in Dropdown */}
-                {onLogout && (
-                  <div className="pt-2 mt-1 border-t border-slate-100">
-                    <button
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        onLogout();
-                      }}
-                      className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                    >
-                      <div className="w-8 h-8 rounded-lg bg-rose-100 flex items-center justify-center text-rose-600 shrink-0">
-                        <LogOut className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-bold">Keluar Akun</p>
-                        <p className="text-[10px] text-slate-400">Kembali ke Halaman Login</p>
-                      </div>
-                    </button>
-                  </div>
-                )}
               </div>
+
+              {/* Account Roster List for Selected Role */}
+              <div className="max-h-64 overflow-y-auto space-y-1 pr-0.5">
+                {menuRoleTab === 'siswa' &&
+                  students.map((student) => {
+                    const isActive =
+                      currentUser.role === 'siswa' && currentUser.id === student.id;
+                    return (
+                      <button
+                        key={student.id}
+                        type="button"
+                        onClick={() => {
+                          if (onSelectStudent) onSelectStudent(student.id);
+                          else onSwitchRole('siswa');
+                          setShowUserMenu(false);
+                        }}
+                        className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-orange-50 text-[#FF5A26]'
+                            : 'hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <UserAvatar
+                          src={student.avatar}
+                          name={student.name}
+                          role="siswa"
+                          sizeClass="w-8 h-8 rounded-lg ring-1 ring-orange-200"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold truncate">{student.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            NIS {student.nis} · {student.className}
+                          </p>
+                        </div>
+                        {isActive && (
+                          <CheckCircle2 className="w-4 h-4 text-[#FF5A26] shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+
+                {menuRoleTab === 'guru' &&
+                  teachers.map((teacher) => {
+                    const isActive =
+                      currentUser.role === 'guru' && currentUser.id === teacher.id;
+                    return (
+                      <button
+                        key={teacher.id}
+                        type="button"
+                        onClick={() => {
+                          if (onSelectTeacher) onSelectTeacher(teacher.id);
+                          else onSwitchRole('guru');
+                          setShowUserMenu(false);
+                        }}
+                        className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-emerald-50 text-emerald-800'
+                            : 'hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <UserAvatar
+                          src={teacher.avatar}
+                          name={teacher.name}
+                          role="guru"
+                          sizeClass="w-8 h-8 rounded-lg ring-1 ring-emerald-200"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold truncate">{teacher.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {teacher.subjectSpecialty || 'Pengajar'} · {teacher.className}
+                          </p>
+                        </div>
+                        {isActive && (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+
+                {menuRoleTab === 'wali' &&
+                  parents.map((parent) => {
+                    const isActive =
+                      currentUser.role === 'wali' && currentUser.id === parent.id;
+                    return (
+                      <button
+                        key={parent.id}
+                        type="button"
+                        onClick={() => {
+                          if (onSelectParent) onSelectParent(parent.id);
+                          else onSwitchRole('wali');
+                          setShowUserMenu(false);
+                        }}
+                        className={`w-full flex items-center gap-3 p-2 rounded-xl text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-indigo-50 text-indigo-800'
+                            : 'hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <UserAvatar
+                          src={parent.avatar}
+                          name={parent.name}
+                          role="wali"
+                          sizeClass="w-8 h-8 rounded-lg ring-1 ring-indigo-200"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold truncate">{parent.name}</p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            Wali dari {parent.childName || 'Siswa'}
+                          </p>
+                        </div>
+                        {isActive && (
+                          <CheckCircle2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+              </div>
+
+              {onLogout && (
+                <div className="pt-2.5 mt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      onLogout();
+                    }}
+                    className="w-full flex items-center gap-2.5 p-2 rounded-xl text-left text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    <span>Keluar Akun (Halaman Login)</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
 
         {/* Quick Message Button */}
         <button
+          type="button"
           onClick={onOpenMessagesTab}
           aria-label="Pesan masuk"
-          className="w-10 h-10 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 transition-colors relative"
+          className="w-10 h-10 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 transition-colors shrink-0 cursor-pointer"
         >
           <MessageSquare className="w-4 h-4" />
-          <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#FF5A26] ring-2 ring-white" />
         </button>
 
         {/* Notifications Bell */}
         <div className="relative" ref={notifRef}>
           <button
+            type="button"
             onClick={() => setShowNotifications(!showNotifications)}
             aria-label="Notifikasi sistem"
-            className="w-10 h-10 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 transition-colors relative"
+            className="w-10 h-10 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200/80 flex items-center justify-center text-slate-600 transition-colors relative shrink-0 cursor-pointer"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#FF5A26] ring-2 ring-white" />
+            {unreadNotifCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF5A26] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+                {unreadNotifCount}
+              </span>
+            )}
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 md:w-96 glass-card rounded-3xl shadow-2xl border border-white/80 p-5 z-50 animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute right-0 mt-2 w-80 md:w-96 bg-white rounded-3xl shadow-2xl border border-slate-200/90 p-5 z-50">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <h4 className="text-sm font-extrabold text-slate-900">Notifikasi Sekolah</h4>
-                  <span className="px-2.5 py-0.5 rounded-full bg-orange-100/80 text-[#FF5A26] border border-orange-200/50 text-[10px] font-bold">
-                    {notificationsList.filter((n) => n.unread).length} Baru
-                  </span>
-                </div>
+                <h4 className="font-display text-sm font-bold text-slate-900">
+                  Notifikasi Sekolah ({unreadNotifCount})
+                </h4>
                 <button
+                  type="button"
                   onClick={handleMarkAllRead}
                   className="text-xs text-[#FF5A26] hover:underline font-bold cursor-pointer"
                 >
-                  Tandai Semua Dibaca
+                  Tandai Dibaca
                 </button>
               </div>
 
-              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto mt-1">
                 {notificationsList.map((item) => (
                   <div
                     key={item.id}
                     onClick={() => handleNotificationClick(item)}
-                    className={`p-3 rounded-xl transition-all cursor-pointer group hover:bg-[#FFF3EB]/60 ${
-                      item.unread ? 'bg-orange-50/40' : 'hover:bg-slate-50'
+                    className={`p-3 rounded-xl transition-colors cursor-pointer ${
+                      item.unread ? 'bg-orange-50/50' : 'hover:bg-slate-50'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="px-1.5 py-0.5 rounded bg-orange-100 text-[#FF5A26] text-[9px] font-bold uppercase">
-                          {item.category}
-                        </span>
-                        <p className="text-xs font-bold text-slate-900 group-hover:text-[#FF5A26] transition-colors">
-                          {item.title}
-                        </p>
-                      </div>
+                      <p className="text-xs font-bold text-slate-900">
+                        <span className="text-[#FF5A26]">{item.category} · </span>
+                        {item.title}
+                      </p>
                       <span className="text-[10px] text-slate-400 shrink-0">{item.time}</span>
                     </div>
-
                     <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.desc}</p>
-
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-[#FF5A26] flex items-center gap-1 group-hover:underline">
-                        <span>Buka Tampilan {item.category}</span>
-                        <span>➔</span>
-                      </span>
-                      {item.unread && (
-                        <span className="w-2 h-2 rounded-full bg-[#FF5A26]" />
-                      )}
-                    </div>
                   </div>
                 ))}
               </div>
@@ -377,22 +465,20 @@ export const Header: React.FC<HeaderProps> = ({
           )}
         </div>
 
-        {/* User Avatar Chip & Logout button */}
-        <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-          <div className="relative" title={`${currentUser.name} (${currentUser.role})`}>
-            <img
+        {/* User Avatar & Logout button */}
+        <div className="flex items-center gap-2 pl-2 border-l border-slate-200 shrink-0">
+          <div title={`${currentUser.name} (${currentUser.role})`}>
+            <UserAvatar
               src={currentUser.avatar}
-              alt={currentUser.name}
-              referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-xl object-cover ring-2 ring-[#FF5A26]/30 shadow-xs"
+              name={currentUser.name}
+              role={currentUser.role}
+              sizeClass="w-10 h-10 rounded-xl ring-2 ring-slate-200"
             />
-            <div className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center">
-              <span className="sr-only">Online</span>
-            </div>
           </div>
 
           {onLogout && (
             <button
+              type="button"
               onClick={onLogout}
               className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
               title="Keluar Akun (Logout)"

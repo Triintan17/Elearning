@@ -25,10 +25,10 @@ export const RoleAccessModal: React.FC<RoleAccessModalProps> = ({
     switch (role) {
       case 'guru':
         return {
-          title: 'Guru / Pendidik',
+          title: 'Admin & Guru Pengajar',
           color: 'text-emerald-700 bg-emerald-50 border-emerald-200',
           icon: <UserCheck className="w-5 h-5 text-emerald-600" />,
-          desc: 'Memiliki wewenang mengoreksi tugas, menilai rubrik, membuat tugas baru, mengelola absensi kelas, dan memverifikasi forum.',
+          desc: 'Memiliki hak akses penuh Admin: upload & edit materi pelajaran, video pembelajaran, buat/edit tugas & soal, kelola jadwal, pengumuman, koreksi rubrik, dan rekap presensi.',
         };
       case 'wali':
         return {

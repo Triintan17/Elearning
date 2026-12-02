@@ -3,7 +3,6 @@ import {
   GraduationCap,
   UserCheck,
   ShieldCheck,
-  Sparkles,
   Lock,
   Mail,
   Eye,
@@ -11,25 +10,44 @@ import {
   ArrowRight,
   CheckCircle2,
   AlertCircle,
-  HelpCircle,
   X,
   Compass,
-  FileText,
-  Clock,
   KeyRound,
+  Users,
+  BookOpen,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { UserRole } from '../types/index.ts';
-import { validateLoginCredentials } from '../utils/learningLogic.ts';
+import { UserProfile, UserRole } from '../types/index.ts';
+import {
+  validateLoginCredentials,
+  matchAccountByIdentifier,
+} from '../utils/learningLogic.ts';
+import { INITIAL_STUDENTS, INITIAL_TEACHERS, INITIAL_PARENTS } from '../data/mockData.ts';
+import { UserAvatar } from './UserAvatar.tsx';
 
 interface LoginViewProps {
-  onLogin: (role: UserRole) => void;
+  students?: UserProfile[];
+  teachers?: UserProfile[];
+  parents?: UserProfile[];
+  onLogin: (role: UserRole, accountId?: string) => void;
 }
 
-export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
+export const LoginView: React.FC<LoginViewProps> = ({
+  students = INITIAL_STUDENTS,
+  teachers = INITIAL_TEACHERS,
+  parents = INITIAL_PARENTS,
+  onLogin,
+}) => {
+  const safeStudents = students.length > 0 ? students : INITIAL_STUDENTS;
+  const safeTeachers = teachers.length > 0 ? teachers : INITIAL_TEACHERS;
+  const safeParents = parents.length > 0 ? parents : INITIAL_PARENTS;
+
   const [activeTab, setActiveTab] = useState<'quick' | 'form'>('quick');
   const [selectedRole, setSelectedRole] = useState<UserRole>('siswa');
-  const [identifier, setIdentifier] = useState('siswa@nusantara.edu');
+  const [selectedStudentId, setSelectedStudentId] = useState<string>(safeStudents[0].id);
+  const [selectedTeacherId, setSelectedTeacherId] = useState<string>(safeTeachers[0].id);
+  const [selectedParentId, setSelectedParentId] = useState<string>(safeParents[0].id);
+  const [identifier, setIdentifier] = useState(safeStudents[0].nis);
   const [password, setPassword] = useState('password123');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
@@ -37,25 +55,36 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [showForgotPasswordModal, setShowForgotPasswordModal] = useState(false);
 
-  // Quick 1-click login handler
+  const selectedStudent = safeStudents.find((s) => s.id === selectedStudentId) || safeStudents[0];
+  const selectedTeacher = safeTeachers.find((t) => t.id === selectedTeacherId) || safeTeachers[0];
+  const selectedParent = safeParents.find((p) => p.id === selectedParentId) || safeParents[0];
+
   const handleQuickLogin = (role: UserRole) => {
     setIsLoading(true);
     try {
       confetti({
-        particleCount: 70,
-        spread: 60,
+        particleCount: 60,
+        spread: 55,
         origin: { y: 0.6 },
-        colors: ['#FF5A26', '#10B981', '#8B5CF6'],
+        colors: ['#FF5A26', '#10B981', '#4F46E5'],
       });
-    } catch (e) {}
+    } catch {
+      // ignore confetti failures in headless mode
+    }
+
+    const accountId =
+      role === 'siswa'
+        ? selectedStudent.id
+        : role === 'guru'
+        ? selectedTeacher.id
+        : selectedParent.id;
 
     setTimeout(() => {
       setIsLoading(false);
-      onLogin(role);
-    }, 400);
+      onLogin(role, accountId);
+    }, 280);
   };
 
-  // Form submit handler with validation
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
@@ -66,460 +95,562 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
       return;
     }
 
+    const matched = matchAccountByIdentifier(identifier, {
+      students: safeStudents,
+      teachers: safeTeachers,
+      parents: safeParents,
+    });
+
+    const resolvedRole = matched?.role || validation.matchedRole || selectedRole;
+    const resolvedAccountId =
+      matched?.userId ||
+      (resolvedRole === 'guru'
+        ? selectedTeacher.id
+        : resolvedRole === 'wali'
+        ? selectedParent.id
+        : selectedStudent.id);
+
     setIsLoading(true);
     try {
-      confetti({
-        particleCount: 50,
-        spread: 50,
-        origin: { y: 0.5 },
-      });
-    } catch (e) {}
+      confetti({ particleCount: 45, spread: 50, origin: { y: 0.5 } });
+    } catch {
+      // ignore confetti failures
+    }
 
     setTimeout(() => {
       setIsLoading(false);
-      onLogin(validation.matchedRole || selectedRole);
-    }, 500);
+      onLogin(resolvedRole, resolvedAccountId);
+    }, 280);
   };
 
-  // Autofill presets
-  const handleApplyPreset = (role: UserRole) => {
+  const handleApplyPreset = (role: UserRole, presetAccount?: UserProfile) => {
     setSelectedRole(role);
     if (role === 'guru') {
-      setIdentifier('guru.siti@nusantara.edu');
+      const target = presetAccount || selectedTeacher;
+      setIdentifier(target.email || target.nis);
       setPassword('guru2026');
     } else if (role === 'wali') {
-      setIdentifier('wali.hendra@nusantara.edu');
+      const target = presetAccount || selectedParent;
+      setIdentifier(target.email || target.nis);
       setPassword('wali2026');
     } else {
-      setIdentifier('siswa@nusantara.edu');
+      const target = presetAccount || selectedStudent;
+      setIdentifier(target.nis);
       setPassword('password123');
     }
     setErrorMessage('');
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-[#FFF9F6] via-[#FDFDFE] to-[#F5F7FB] flex flex-col justify-between p-4 sm:p-6 md:p-8 font-sans selection:bg-orange-100 selection:text-[#FF5A26]">
-      {/* Decorative ambient background glows */}
-      <div className="fixed top-0 left-1/4 w-96 h-96 bg-orange-200/20 rounded-full blur-3xl pointer-events-none -z-10" />
-      <div className="fixed bottom-0 right-1/4 w-96 h-96 bg-purple-200/20 rounded-full blur-3xl pointer-events-none -z-10" />
-
-      {/* Top Brand Bar */}
-      <header className="max-w-5xl w-full mx-auto flex items-center justify-between py-2">
+    <div className="min-h-screen flex flex-col justify-between p-4 sm:p-6 md:p-8 selection:bg-orange-100 selection:text-[#FF5A26]">
+      {/* Top Editorial Brand Header */}
+      <header className="max-w-6xl w-full mx-auto flex items-center justify-between gap-4 py-2">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-[#FFF1EB] flex items-center justify-center text-[#FF5A26] shadow-2xs border border-orange-200/60">
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <circle cx="8" cy="8" r="4" fill="#FF5A26" fillOpacity="0.85" />
-              <circle cx="16" cy="8" r="4" fill="#FF5A26" />
-              <circle cx="8" cy="16" r="4" fill="#FF5A26" />
-              <circle cx="16" cy="16" r="4" fill="#FF5A26" fillOpacity="0.85" />
-            </svg>
+          <div className="w-10 h-10 rounded-2xl bg-[#FF5A26] text-white flex items-center justify-center shadow-sm">
+            <BookOpen className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-xl font-black tracking-tight text-slate-900 block leading-none">
-              Foco<span className="text-[#FF5A26]">tech</span>
+            <span className="font-display text-xl font-extrabold tracking-tight text-slate-900 block leading-none">
+              Nusantara<span className="text-[#FF5A26]">Edu</span>
             </span>
-            <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase mt-0.5 block">
-              Nusantara LMS
+            <span className="text-[11px] font-semibold text-slate-500 mt-0.5 block">
+              SMAN 1 Unggulan Nusantara Jakarta
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-xs font-bold">
+        <div className="flex items-center gap-4 text-xs font-semibold text-slate-500">
+          <span className="hidden sm:inline">Tahun Ajaran 2026/2027</span>
+          <span className="text-slate-300 hidden sm:inline">·</span>
+          <span className="inline-flex items-center gap-1.5 text-emerald-700 font-bold">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Server Aktif & Aman</span>
-          </span>
-          <span className="text-xs text-slate-500 font-medium bg-white/80 px-3 py-1 rounded-full border border-slate-200/60 shadow-2xs">
-            Tahun Ajaran 2026/2027
+            <span>Portal Sekolah Aktif</span>
           </span>
         </div>
       </header>
 
-      {/* Main Center Login Bento Card */}
-      <main className="max-w-4xl w-full mx-auto my-6">
-        <div className="glass-card rounded-3xl p-6 sm:p-8 md:p-10 border border-white/80 shadow-xl relative overflow-hidden backdrop-blur-xl">
-          {/* Subtle top gradient bar */}
-          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#FF5A26] via-amber-400 to-purple-600" />
-
-          {/* Heading Section */}
-          <div className="text-center max-w-xl mx-auto space-y-2 mb-8">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 border border-orange-200/60 text-[#FF5A26] text-xs font-extrabold shadow-2xs">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Sistem E-Learning Sekolah Terpadu</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-900 tracking-tight leading-tight">
-              Selamat Datang di <span className="text-[#FF5A26]">NusantaraEdu</span>
+      {/* Main Centered Showcase & Multi-Account Selector */}
+      <main className="max-w-6xl w-full mx-auto my-5 space-y-6">
+        {/* Hero Editorial Strip */}
+        <section className="surface-elevated rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+          <div className="lg:col-span-7 p-6 sm:p-8 md:p-10 flex flex-col justify-center space-y-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#FF5A26]">
+              Sistem E-Learning Terpadu · Multi-Pengguna
+            </p>
+            <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight leading-[1.15]">
+              Satu Ruang Belajar untuk{' '}
+              <span className="text-[#FF5A26]">Siswa, Guru, &amp; Orang Tua</span>
             </h1>
-            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed font-medium">
-              Pilih peran Anda atau masukkan kredensial resmi untuk mengakses modul belajar video interaktif, penilaian rubrik, dan portal orang tua.
+            <p className="text-sm text-slate-600 leading-relaxed max-w-xl">
+              Pilih langsung salah satu akun dari daftar{' '}
+              <strong className="text-slate-800">{safeStudents.length} siswa</strong>,{' '}
+              <strong className="text-slate-800">{safeTeachers.length} guru pengajar</strong>, dan{' '}
+              <strong className="text-slate-800">{safeParents.length} wali murid</strong> atau masuk
+              menggunakan NIS, NIP, dan email sekolah.
             </p>
 
-            {/* Mode Tabs */}
-            <div className="inline-flex p-1 rounded-2xl bg-slate-100/90 border border-slate-200/80 mt-4">
-              <button
-                type="button"
-                onClick={() => setActiveTab('quick')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === 'quick'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                ⚡ 1-Klik Masuk Demo Peran (Paling Cepat)
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('form')}
-                className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  activeTab === 'form'
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                🔑 Masuk Manual Kredensial
-              </button>
+            {/* Clean Mode Switcher */}
+            <div className="pt-1 flex flex-wrap items-center gap-3">
+              <div className="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200/80">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('quick')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'quick'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  Pilih Akun Demo (1-Klik)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('form')}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                    activeTab === 'form'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-900'
+                  }`}
+                >
+                  Masuk Manual (NIS / NIP / Email)
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* TAB 1: 1-KLIK MASUK DEMO PERAN */}
-          {activeTab === 'quick' && (
-            <div className="space-y-4 animate-in fade-in duration-200">
-              <div className="text-center pb-2">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Pilih Akun Profil Pengguna untuk Masuk Instan
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* 1. SISWA CARD */}
-                <div
-                  onClick={() => handleQuickLogin('siswa')}
-                  className="p-5 rounded-3xl border border-orange-200/70 bg-gradient-to-br from-orange-50/70 via-white to-amber-50/40 hover:border-orange-400 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between space-y-4 relative overflow-hidden"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-orange-100 text-[#FF5A26] border border-orange-200">
-                        Akun Siswa
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400">NIS: 10214890</span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <img
-                        src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80"
-                        alt="Ahmad Rizky Pratama"
-                        className="w-12 h-12 rounded-2xl object-cover ring-2 ring-orange-200 group-hover:scale-105 transition-transform"
-                      />
-                      <div>
-                        <h3 className="text-sm font-extrabold text-slate-900 leading-snug group-hover:text-[#FF5A26] transition-colors">
-                          Ahmad Rizky Pratama
-                        </h3>
-                        <p className="text-[11px] text-slate-500">Kelas XII MIPA 1 (Unggulan)</p>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-slate-600 leading-relaxed font-medium">
-                      Modul video audio sinkron, latihan kuis berhadiah XP, lab sains virtual, dan presensi mandiri.
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-orange-100 flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-[#FF5A26]">876 XP · 54 Hari Streak</span>
-                    <button className="px-3.5 py-1.5 rounded-xl bg-[#FF5A26] hover:bg-[#E84E1D] text-white font-bold text-xs flex items-center gap-1 shadow-2xs group-hover:scale-105 transition-all">
-                      <span>Masuk Siswa</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* 2. GURU CARD */}
-                <div
-                  onClick={() => handleQuickLogin('guru')}
-                  className="p-5 rounded-3xl border border-emerald-200/70 bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/40 hover:border-emerald-400 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between space-y-4 relative overflow-hidden"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
-                        Akun Guru & Pendidik
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400">NIP Pengajar</span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <img
-                        src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80"
-                        alt="Dra. Siti Rahmawati, M.Pd"
-                        className="w-12 h-12 rounded-2xl object-cover ring-2 ring-emerald-200 group-hover:scale-105 transition-transform"
-                      />
-                      <div>
-                        <h3 className="text-sm font-extrabold text-slate-900 leading-snug group-hover:text-emerald-700 transition-colors">
-                          Dra. Siti Rahmawati, M.Pd
-                        </h3>
-                        <p className="text-[11px] text-slate-500">Wali Kelas XII MIPA 1</p>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-slate-600 leading-relaxed font-medium">
-                      Koreksi tugas dengan slider rubrik, rekap presensi kelas 1-klik, dan ekspor CSV kehadiran siswa.
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-emerald-100 flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-emerald-700">32 Siswa · Rating 4.9 ★</span>
-                    <button className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs group-hover:scale-105 transition-all">
-                      <span>Masuk Guru</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. WALI MURID CARD */}
-                <div
-                  onClick={() => handleQuickLogin('wali')}
-                  className="p-5 rounded-3xl border border-purple-200/70 bg-gradient-to-br from-purple-50/70 via-white to-rose-50/40 hover:border-purple-400 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between space-y-4 relative overflow-hidden"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-purple-100 text-purple-800 border border-purple-200">
-                        Akun Orang Tua
-                      </span>
-                      <span className="text-[11px] font-mono text-slate-400">Portal Wali</span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <img
-                        src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80"
-                        alt="Bpk. Hendra Pratama, S.E"
-                        className="w-12 h-12 rounded-2xl object-cover ring-2 ring-purple-200 group-hover:scale-105 transition-transform"
-                      />
-                      <div>
-                        <h3 className="text-sm font-extrabold text-slate-900 leading-snug group-hover:text-purple-700 transition-colors">
-                          Bpk. Hendra Pratama, S.E
-                        </h3>
-                        <p className="text-[11px] text-slate-500">Wali dari Ahmad Rizky Pratama</p>
-                      </div>
-                    </div>
-
-                    <p className="text-xs text-slate-600 leading-relaxed font-medium">
-                      Pantau catatan jam masuk anak real-time, evaluasi nilai rapor digital, pengajuan izin, dan SPP.
-                    </p>
-                  </div>
-
-                  <div className="pt-3 border-t border-purple-100 flex items-center justify-between text-xs">
-                    <span className="text-[11px] font-bold text-purple-700">SPP Lunas · Nilai 89.5</span>
-                    <button className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center gap-1 shadow-2xs group-hover:scale-105 transition-all">
-                      <span>Masuk Wali</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
+          <div className="lg:col-span-5 relative min-h-[210px] lg:min-h-full bg-amber-50">
+            <img
+              src="/assets/images/campus_hero_banner_1796221284524.jpg"
+              alt="Ilustrasi Ruang Belajar Inovasi SMAN 1 Unggulan Nusantara"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-slate-900/10 to-transparent flex items-end p-5">
+              <div className="text-white">
+                <p className="font-display text-sm font-bold">Kurikulum Merdeka Digital</p>
+                <p className="text-xs text-white/85 tabular-nums">
+                  {safeTeachers.length} Pendidik Aktif · {safeStudents.length} Siswa · {safeParents.length} Wali Murid
+                </p>
               </div>
             </div>
-          )}
+          </div>
+        </section>
 
-          {/* TAB 2: MANUAL FORM LOGIN */}
-          {activeTab === 'form' && (
-            <div className="max-w-md mx-auto space-y-5 animate-in fade-in duration-200">
-              {/* Role selector pill */}
+        {/* TAB 1: 1-KLIK MULTI-ACCOUNT ROLE CARDS */}
+        {activeTab === 'quick' && (
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* 1. SISWA MULTI-SELECTOR CARD */}
+            <div className="surface-elevated rounded-3xl p-6 flex flex-col justify-between space-y-5 hover:border-orange-300 transition-colors">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-[#FF5A26] uppercase tracking-wider">
+                    Akun Siswa ({safeStudents.length})
+                  </span>
+                  <span className="font-mono text-slate-500 tabular-nums">
+                    NIS {selectedStudent.nis}
+                  </span>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="login-student-picker"
+                    className="block text-[11px] font-bold text-slate-600 mb-1.5"
+                  >
+                    Pilih Profil Siswa:
+                  </label>
+                  <select
+                    id="login-student-picker"
+                    value={selectedStudent.id}
+                    onChange={(e) => setSelectedStudentId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-[#FF5A26] focus:bg-white"
+                  >
+                    {safeStudents.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name} (NIS {st.nis})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-3.5 pt-1">
+                  <UserAvatar
+                    src={selectedStudent.avatar}
+                    name={selectedStudent.name}
+                    role="siswa"
+                    sizeClass="w-12 h-12 rounded-2xl ring-2 ring-orange-100"
+                  />
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-bold text-slate-900 truncate">
+                      {selectedStudent.name}
+                    </h2>
+                    <p className="text-xs text-slate-500 truncate">{selectedStudent.className}</p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Akses video materi YouTube, kerjakan tugas dengan ketik atau unggah berkas, kuis XP, dan presensi harian.
+                </p>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700 tabular-nums">
+                  {selectedStudent.points} XP · {selectedStudent.streakDays} Hr
+                </span>
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handleQuickLogin('siswa')}
+                  className="px-4 py-2 rounded-xl bg-[#FF5A26] hover:bg-[#E84E1D] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Masuk Siswa</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* 2. GURU / ADMIN MULTI-SELECTOR CARD */}
+            <div className="surface-elevated rounded-3xl p-6 flex flex-col justify-between space-y-5 hover:border-emerald-300 transition-colors">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-emerald-700 uppercase tracking-wider">
+                    Guru &amp; Admin ({safeTeachers.length})
+                  </span>
+                  <span className="font-mono text-slate-500 tabular-nums">
+                    NIP {selectedTeacher.nis.slice(0, 8)}…
+                  </span>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="login-teacher-picker"
+                    className="block text-[11px] font-bold text-slate-600 mb-1.5"
+                  >
+                    Pilih Guru Pengajar / Wali Kelas:
+                  </label>
+                  <select
+                    id="login-teacher-picker"
+                    value={selectedTeacher.id}
+                    onChange={(e) => setSelectedTeacherId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-emerald-600 focus:bg-white"
+                  >
+                    {safeTeachers.map((tch) => (
+                      <option key={tch.id} value={tch.id}>
+                        {tch.name} · {tch.subjectSpecialty || 'Pengajar'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-3.5 pt-1">
+                  <UserAvatar
+                    src={selectedTeacher.avatar}
+                    name={selectedTeacher.name}
+                    role="guru"
+                    sizeClass="w-12 h-12 rounded-2xl ring-2 ring-emerald-100"
+                  />
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-bold text-slate-900 truncate">
+                      {selectedTeacher.name}
+                    </h2>
+                    <p className="text-xs text-slate-500 truncate">{selectedTeacher.className}</p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Kelola Studio Admin: unggah video YouTube &amp; materi, buat tugas, nilai rubrik, dan tambah akun siswa/guru/wali.
+                </p>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-emerald-700 truncate">
+                  {selectedTeacher.subjectSpecialty || 'Akses Admin Penuh'}
+                </span>
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handleQuickLogin('guru')}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Masuk Guru</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* 3. WALI / ORANG TUA MULTI-SELECTOR CARD */}
+            <div className="surface-elevated rounded-3xl p-6 flex flex-col justify-between space-y-5 hover:border-indigo-300 transition-colors">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-indigo-700 uppercase tracking-wider">
+                    Orang Tua / Wali ({safeParents.length})
+                  </span>
+                  <span className="font-mono text-slate-500 tabular-nums">
+                    {selectedParent.nis}
+                  </span>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="login-parent-picker"
+                    className="block text-[11px] font-bold text-slate-600 mb-1.5"
+                  >
+                    Pilih Akun Wali Murid:
+                  </label>
+                  <select
+                    id="login-parent-picker"
+                    value={selectedParent.id}
+                    onChange={(e) => setSelectedParentId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:border-indigo-600 focus:bg-white"
+                  >
+                    {safeParents.map((prt) => (
+                      <option key={prt.id} value={prt.id}>
+                        {prt.name} (Wali {prt.childName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-3.5 pt-1">
+                  <UserAvatar
+                    src={selectedParent.avatar}
+                    name={selectedParent.name}
+                    role="wali"
+                    sizeClass="w-12 h-12 rounded-2xl ring-2 ring-indigo-100"
+                  />
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-bold text-slate-900 truncate">
+                      {selectedParent.name}
+                    </h2>
+                    <p className="text-xs text-slate-500 truncate">
+                      Wali dari {selectedParent.childName || 'Siswa'}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Pantau presensi real-time, grafik rapor nilai ananda, ajukan izin digital, dan konsultasi dengan wali kelas.
+                </p>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-indigo-700 truncate">
+                  Anak: {selectedParent.childName?.split(' ')[0] || 'Terhubung'}
+                </span>
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  onClick={() => handleQuickLogin('wali')}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Masuk Wali</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* TAB 2: MANUAL FORM LOGIN */}
+        {activeTab === 'form' && (
+          <section className="surface-elevated rounded-3xl p-6 sm:p-8 max-w-xl mx-auto space-y-5">
+            <div>
+              <h2 className="font-display text-lg font-bold text-slate-900">
+                Masuk dengan Kredensial Sekolah
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Masukkan NIS siswa, NIP guru, kode wali (WALI-...), atau email resmi sekolah.
+              </p>
+            </div>
+
+            <div>
+              <span className="block text-xs font-bold text-slate-700 mb-2">
+                Isi Cepat Akun Contoh:
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset('siswa')}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    selectedRole === 'siswa'
+                      ? 'border-[#FF5A26] bg-orange-50 text-[#FF5A26]'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span>Siswa</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset('guru')}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    selectedRole === 'guru'
+                      ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Guru / Admin</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset('wali')}
+                  className={`py-2 px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    selectedRole === 'wali'
+                      ? 'border-indigo-600 bg-indigo-50 text-indigo-700'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Wali Murid</span>
+                </button>
+              </div>
+            </div>
+
+            {errorMessage && (
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-500" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleFormSubmit} className="space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Pilih Peran Pengguna:
+                  NIS / NIP / ID Wali / Email Sekolah:
                 </label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={identifier}
+                    onChange={(e) => setIdentifier(e.target.value)}
+                    placeholder="Contoh: 10214891, guru.hendra@nusantara.edu, atau wali.kartika@nusantara.edu"
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF5A26] focus:bg-white transition-all font-medium"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700">Kata Sandi:</label>
                   <button
                     type="button"
-                    onClick={() => handleApplyPreset('siswa')}
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      selectedRole === 'siswa'
-                        ? 'border-[#FF5A26] bg-[#FFF3EB] text-[#FF5A26] shadow-2xs'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                    onClick={() => setShowForgotPasswordModal(true)}
+                    className="text-[11px] text-[#FF5A26] hover:underline font-bold cursor-pointer"
                   >
-                    <GraduationCap className="w-3.5 h-3.5" />
-                    <span>Siswa</span>
+                    Lupa kata sandi?
                   </button>
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi akun Anda"
+                    className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF5A26] focus:bg-white transition-all font-medium"
+                    required
+                  />
                   <button
                     type="button"
-                    onClick={() => handleApplyPreset('guru')}
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      selectedRole === 'guru'
-                        ? 'border-emerald-500 bg-emerald-50 text-emerald-700 shadow-2xs'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}
+                    className="absolute right-3.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                   >
-                    <UserCheck className="w-3.5 h-3.5" />
-                    <span>Guru</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyPreset('wali')}
-                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      selectedRole === 'wali'
-                        ? 'border-purple-500 bg-purple-50 text-purple-700 shadow-2xs'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Orang Tua</span>
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
-              {/* Error banner */}
-              {errorMessage && (
-                <div className="p-3 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-500" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
+              <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-600 font-medium select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 accent-[#FF5A26] rounded cursor-pointer"
+                />
+                <span>Ingat sesi saya di perangkat ini</span>
+              </label>
 
-              {/* Login Form */}
-              <form onSubmit={handleFormSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nomor Induk Siswa (NIS) / NIP / Email Sekolah:
-                  </label>
-                  <div className="relative">
-                    <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={identifier}
-                      onChange={(e) => setIdentifier(e.target.value)}
-                      placeholder="Contoh: 10214890 atau siswa@nusantara.edu"
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200/90 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF5A26] focus:bg-white focus:ring-2 focus:ring-[#FF5A26]/10 transition-all font-medium"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-slate-700">
-                      Kata Sandi (Password):
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowForgotPasswordModal(true)}
-                      className="text-[11px] text-[#FF5A26] hover:underline font-bold cursor-pointer"
-                    >
-                      Lupa kata sandi?
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Masukkan kata sandi akun Anda"
-                      className="w-full pl-10 pr-10 py-2.5 rounded-xl bg-slate-50 border border-slate-200/90 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#FF5A26] focus:bg-white focus:ring-2 focus:ring-[#FF5A26]/10 transition-all font-medium"
-                      required
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-2.5 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Remember me checkbox */}
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer text-slate-600 font-medium select-none">
-                    <input
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                      className="w-4 h-4 accent-[#FF5A26] rounded cursor-pointer"
-                    />
-                    <span>Ingat sesi saya di perangkat ini</span>
-                  </label>
-                </div>
-
-                {/* Submit button */}
-                <button
-                  type="submit"
-                  disabled={isLoading}
-                  className="w-full py-3 rounded-2xl bg-[#FF5A26] hover:bg-[#E84E1D] text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer hover:scale-102 disabled:opacity-50"
-                >
-                  {isLoading ? (
-                    <span>Memverifikasi Akun...</span>
-                  ) : (
-                    <>
-                      <span>Masuk ke Dashboard NusantaraEdu</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-              </form>
-            </div>
-          )}
-        </div>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3 rounded-xl bg-[#FF5A26] hover:bg-[#E84E1D] text-white text-xs font-bold transition-colors shadow-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                <span>{isLoading ? 'Memverifikasi Akun...' : 'Masuk ke Dashboard NusantaraEdu'}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </form>
+          </section>
+        )}
       </main>
 
-      {/* Footer Feature Highlights */}
-      <footer className="max-w-5xl w-full mx-auto py-4">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-center">
-          <div className="p-3 rounded-2xl bg-white/70 border border-slate-100/80 shadow-2xs flex flex-col items-center">
-            <span className="w-7 h-7 rounded-lg bg-orange-100 text-[#FF5A26] flex items-center justify-center mb-1.5">
+      {/* Clean Footer Highlights */}
+      <footer className="max-w-6xl w-full mx-auto py-4 space-y-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200/70 flex items-center gap-3">
+            <span className="w-9 h-9 rounded-xl bg-orange-50 text-[#FF5A26] flex items-center justify-center shrink-0">
               <Compass className="w-4 h-4" />
             </span>
-            <span className="text-[11px] font-extrabold text-slate-800">Modul Video Interaktif</span>
-            <span className="text-[10px] text-slate-400">Suara Guru Terpadu</span>
+            <div>
+              <p className="text-xs font-bold text-slate-900">Video YouTube &amp; Lab</p>
+              <p className="text-[11px] text-slate-500">Materi Terstruktur</p>
+            </div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-white/70 border border-slate-100/80 shadow-2xs flex flex-col items-center">
-            <span className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center mb-1.5">
-              <CheckCircle2 className="w-4 h-4" />
+          <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200/70 flex items-center gap-3">
+            <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+              <Users className="w-4 h-4" />
             </span>
-            <span className="text-[11px] font-extrabold text-slate-800">Presensi GPS Geofence</span>
-            <span className="text-[10px] text-slate-400">Verifikasi Lokasi & Jam</span>
+            <div>
+              <p className="text-xs font-bold text-slate-900">{safeTeachers.length} Guru Pengajar</p>
+              <p className="text-[11px] text-slate-500">Studio Admin Penuh</p>
+            </div>
           </div>
 
-          <div className="p-3 rounded-2xl bg-white/70 border border-slate-100/80 shadow-2xs flex flex-col items-center">
-            <span className="w-7 h-7 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center mb-1.5">
-              <GraduationCap className="w-4 h-4" />
-            </span>
-            <span className="text-[11px] font-extrabold text-slate-800">Prediksi PTN & Rapor</span>
-            <span className="text-[10px] text-slate-400">Simulasi SNBP & UTBK</span>
-          </div>
-
-          <div className="p-3 rounded-2xl bg-white/70 border border-slate-100/80 shadow-2xs flex flex-col items-center">
-            <span className="w-7 h-7 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center mb-1.5">
+          <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200/70 flex items-center gap-3">
+            <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-700 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
             </span>
-            <span className="text-[11px] font-extrabold text-slate-800">Portal Wali Murid</span>
-            <span className="text-[10px] text-slate-400">Surat Izin & SPP Terhubung</span>
+            <div>
+              <p className="text-xs font-bold text-slate-900">{safeParents.length} Wali Murid</p>
+              <p className="text-[11px] text-slate-500">Pantau Anak Real-Time</p>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200/70 flex items-center gap-3">
+            <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
+              <GraduationCap className="w-4 h-4" />
+            </span>
+            <div>
+              <p className="text-xs font-bold text-slate-900">{safeStudents.length} Siswa Aktif</p>
+              <p className="text-[11px] text-slate-500">Rapor &amp; Prediksi PTN</p>
+            </div>
           </div>
         </div>
 
-        <p className="text-center text-[11px] text-slate-400 mt-4 font-medium">
-          © 2026 SMAN 1 Unggulan Nusantara Jakarta · Sistem E-Learning & Manajemen Sekolah Terpadu
+        <p className="text-center text-[11px] text-slate-500 font-medium">
+          © 2026 SMAN 1 Unggulan Nusantara Jakarta · Sistem E-Learning &amp; Manajemen Sekolah Terpadu
         </p>
       </footer>
 
       {/* Forgot Password Modal */}
       {showForgotPasswordModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 relative space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#FF5A26] flex items-center justify-center">
                   <KeyRound className="w-5 h-5" />
                 </div>
-                <h3 className="text-sm font-extrabold text-slate-900">Bantuan Lupa Kata Sandi</h3>
+                <h3 className="font-display text-sm font-bold text-slate-900">
+                  Bantuan Lupa Kata Sandi
+                </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowForgotPasswordModal(false)}
+                aria-label="Tutup bantuan kata sandi"
                 className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-500 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -527,29 +658,27 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLogin }) => {
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Untuk keamanan akun siswa, pendidik, dan wali murid, reset kata sandi dikelola secara tersentralisasi oleh tim TU & Admin IT Sekolah.
+              Reset kata sandi akun siswa, guru pengajar, dan wali murid dikelola oleh Admin IT Sekolah.
             </p>
 
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-700">Pusat Layanan IT:</span>
+                <span className="font-bold text-slate-700">Layanan IT:</span>
                 <span className="text-[#FF5A26] font-mono font-bold">helpdesk@sman-nusantara.sch.id</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-700">Hotline TU & BK:</span>
-                <span className="text-slate-800 font-mono font-bold">+62 812-9900-1122</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="font-bold text-slate-700">Kata Sandi Demo Default:</span>
-                <span className="font-mono bg-white px-2 py-0.5 rounded border text-slate-800 font-bold">password123</span>
+                <span className="font-bold text-slate-700">Kata Sandi Demo:</span>
+                <span className="font-mono bg-white px-2 py-0.5 rounded border text-slate-800 font-bold">
+                  password123
+                </span>
               </div>
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => setShowForgotPasswordModal(false)}
-                className="px-4 py-2 rounded-xl bg-[#FF5A26] hover:bg-[#E84E1D] text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#FF5A26] hover:bg-[#E84E1D] text-white text-xs font-bold cursor-pointer"
               >
                 Saya Mengerti
               </button>

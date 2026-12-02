@@ -16,23 +16,29 @@ import {
   Filter,
   Sparkles,
   X,
+  Trash2,
 } from 'lucide-react';
-import { Assignment, UserProfile } from '../types/index.ts';
+import { Assignment, UserProfile, WeeklyTimetable, DayOfWeek } from '../types/index.ts';
+import { INITIAL_TIMETABLE } from '../data/mockData.ts';
 import { getSmartDeadlines } from '../utils/learningLogic.ts';
 
 interface AcademicCalendarViewProps {
   assignments: Assignment[];
   currentUser: UserProfile;
+  timetable?: WeeklyTimetable;
+  onUpdateTimetable?: (next: WeeklyTimetable) => void;
   onNavigateToAssignment?: (id: string) => void;
 }
 
 export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
   assignments,
   currentUser,
+  timetable,
+  onUpdateTimetable,
   onNavigateToAssignment,
 }) => {
   const [viewMode, setViewMode] = useState<'schedule' | 'calendar' | 'reminders'>('schedule');
-  const [selectedDay, setSelectedDay] = useState<'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | 'Jumat'>('Rabu');
+  const [selectedDay, setSelectedDay] = useState<DayOfWeek>('Rabu');
   const [showAddReminderModal, setShowAddReminderModal] = useState(false);
   const [reminderTitle, setReminderTitle] = useState('');
   const [reminderDate, setReminderDate] = useState('06 Nov 2026, 14:00 WIB');
@@ -66,36 +72,8 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
 
   const smartDeadlines = getSmartDeadlines(assignments);
 
-  // Daily Timetable Data for Class XII MIPA 1
-  const weeklyTimetable = {
-    Senin: [
-      { time: '06:45 - 07:30', subject: 'Upacara Bendera Rutin', teacher: 'Pembina Upacara', room: 'Lapangan Utama', type: 'Kegiatan' },
-      { time: '07:30 - 09:30', subject: 'Matematika Peminatan (Kalkulus)', teacher: 'Dra. Siti Rahmawati, M.Pd', room: 'R. XII MIPA 1', type: 'Materi Inti' },
-      { time: '09:45 - 11:45', subject: 'Fisika Gelombang & Optika', teacher: 'Dr. Bambang Hermanto', room: 'Lab Fisika Terpadu', type: 'Praktikum' },
-      { time: '12:30 - 14:30', subject: 'Bahasa Indonesia & Literasi Ilmiah', teacher: 'Drs. Hendro Wibowo', room: 'R. XII MIPA 1', type: 'Materi Inti' },
-    ],
-    Selasa: [
-      { time: '07:15 - 09:15', subject: 'Kimia Organik & Makromolekul', teacher: 'Nurul Hidayati, S.Pd', room: 'Lab Kimia Barat', type: 'Praktikum' },
-      { time: '09:30 - 11:30', subject: 'Biologi Genetika & DNA', teacher: 'Dra. Endang Sri Mulyani', room: 'Lab Biologi', type: 'Praktikum' },
-      { time: '12:30 - 14:30', subject: 'Pendidikan Agama & Budi Pekerti', teacher: 'Ust. Ahmad Fauzan, M.A', room: 'Masjid Sekolah / R. Audio', type: 'Materi' },
-    ],
-    Rabu: [
-      { time: '07:15 - 09:15', subject: 'Matematika Lanjut & Persamaan Diferensial', teacher: 'Dra. Siti Rahmawati, M.Pd', room: 'R. Multimedia 2', type: 'Materi Inti' },
-      { time: '09:30 - 11:30', subject: 'Informatika & Pemrograman Web Modern', teacher: 'Scott Warden, S.Kom, M.T', room: 'Lab Komputer Gedung C', type: 'Koding' },
-      { time: '12:30 - 14:00', subject: 'Bahasa Inggris Akademik & TOEFL Prep', teacher: 'Sarah Jenkins, B.Ed', room: 'R. Bahasa', type: 'Materi Inti' },
-      { time: '14:00 - 15:30', subject: 'Konsultasi Belajar & Bimbingan Minat PTN', teacher: 'Wali Kelas & Guru BK', room: 'Ruang Konseling', type: 'Konseling' },
-    ],
-    Kamis: [
-      { time: '07:15 - 09:15', subject: 'Fisika Kuantum & Relativitas Khusus', teacher: 'Dr. Bambang Hermanto', room: 'R. XII MIPA 1', type: 'Materi Inti' },
-      { time: '09:30 - 11:30', subject: 'Pendidikan Jasmani & Olahraga Kebugaran', teacher: 'Eko Prasetyo, S.Pd', room: 'GOR Indoor Olahraga', type: 'Praktik' },
-      { time: '12:30 - 14:30', subject: 'Sejarah Nasional & Wawasan Kebangsaan', teacher: 'Dra. Retno Wulandari', room: 'R. XII MIPA 1', type: 'Materi' },
-    ],
-    Jumat: [
-      { time: '06:45 - 07:30', subject: 'Jumat Bersih & Doa Bersama', teacher: 'Wali Kelas', room: 'Kelas Masing-masing', type: 'Kegiatan' },
-      { time: '07:30 - 09:30', subject: 'Kuis & Evaluasi Sumatif Mingguan', teacher: 'Guru Mata Pelajaran', room: 'Portal E-Learning', type: 'Evaluasi' },
-      { time: '09:45 - 11:15', subject: 'Proyek Penguatan Profil Pelajar Pancasila', teacher: 'Koordinator P5', room: 'Aula Gedung Kreatif', type: 'Proyek' },
-    ],
-  };
+  // Daily Timetable Data for Class XII MIPA 1 (shared with Guru Admin Studio)
+  const weeklyTimetable = timetable || INITIAL_TIMETABLE;
 
   const handleAddReminder = (e: React.FormEvent) => {
     e.preventDefault();
@@ -270,6 +248,24 @@ export const AcademicCalendarView: React.FC<AcademicCalendarViewProps> = ({
                       <div className="text-xs font-mono font-bold text-slate-800">{session.time}</div>
                       <div className="text-[10px] text-emerald-600 font-semibold">Tatap Muka Aktif</div>
                     </div>
+                    {currentUser.role === 'guru' && onUpdateTimetable && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateTimetable({
+                            ...weeklyTimetable,
+                            [selectedDay]: weeklyTimetable[selectedDay].filter(
+                              (s) => s.id !== session.id
+                            ),
+                          });
+                        }}
+                        aria-label={`Hapus sesi ${session.subject}`}
+                        className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer"
+                        title="Hapus Sesi (Admin)"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

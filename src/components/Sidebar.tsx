@@ -1,3 +1,4 @@
+import React from 'react';
 import {
   LayoutDashboard,
   BookOpen,
@@ -43,8 +44,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   userRole = 'siswa',
   onLogout,
 }) => {
-  let menuItems = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  let menuItems: Array<{
+    id: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: number;
+    badgeText?: string;
+  }> = [
+    { id: 'overview', label: 'Beranda', icon: LayoutDashboard },
     { id: 'calendar', label: 'Jadwal & Kalender', icon: Calendar },
     { id: 'lessons', label: 'Mata Pelajaran', icon: BookOpen },
     { id: 'community', label: 'Forum Komunitas', icon: Users },
@@ -64,6 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   if (userRole === 'guru') {
     menuItems = [
       { id: 'overview', label: 'Overview Kelas', icon: LayoutDashboard },
+      { id: 'admin-studio', label: 'Studio Admin', icon: ShieldCheck, badgeText: 'Admin' },
       { id: 'calendar', label: 'Jadwal & Kalender', icon: Calendar },
       { id: 'lessons', label: 'Mata Pelajaran', icon: BookOpen },
       { id: 'community', label: 'Moderasi Forum', icon: Users },
@@ -80,6 +88,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   } else if (userRole === 'wali') {
     menuItems = [
       { id: 'parent-portal', label: 'Portal Orang Tua', icon: ShieldCheck },
+      { id: 'overview', label: 'Ringkasan Wali', icon: LayoutDashboard },
       { id: 'ptn-report', label: 'Prediksi PTN & Rapor', icon: GraduationCap },
       { id: 'calendar', label: 'Jadwal Kelas Anak', icon: Calendar },
       { id: 'attendance', label: 'Presensi & Jam Masuk', icon: CalendarCheck },
@@ -90,24 +99,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ];
   }
 
+  const activeAccentClass =
+    userRole === 'guru'
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200/70'
+      : userRole === 'wali'
+      ? 'bg-indigo-50 text-indigo-800 border-indigo-200/70'
+      : 'bg-[#FFF3EB] text-[#E84E1D] border-orange-200/70';
+
+  const activeIconClass =
+    userRole === 'guru'
+      ? 'text-emerald-600'
+      : userRole === 'wali'
+      ? 'text-indigo-600'
+      : 'text-[#FF5A26]';
 
   return (
     <>
       {/* Mobile Backdrop */}
       {isOpenMobile && (
         <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40 lg:hidden"
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-40 lg:hidden"
           onClick={onCloseMobile}
         />
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 w-64 bg-white border-r border-slate-100 flex flex-col z-50 transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-0 bottom-0 left-0 w-64 bg-[#FCFBF8]/95 backdrop-blur-xl border-r border-slate-200/80 flex flex-col z-50 transition-transform duration-300 ease-in-out lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Logo - Clickable to return to Beranda */}
-        <div className="h-20 px-6 flex items-center justify-between border-b border-slate-50">
+        <div className="h-20 px-5 flex items-center justify-between border-b border-slate-200/70">
           <button
             onClick={() => {
               onSelectTab('overview');
@@ -116,27 +138,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
             className="flex items-center gap-3 text-left hover:opacity-85 transition-opacity group cursor-pointer"
             title="Kembali ke Beranda"
           >
-            {/* Coral-orange logo mark matching reference */}
-            <div className="w-9 h-9 rounded-xl bg-[#FFF1EB] group-hover:bg-[#FFE5D9] flex items-center justify-center text-[#FF5A26] shadow-xs transition-colors">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <circle cx="8" cy="8" r="4" fill="#FF5A26" fillOpacity="0.85" />
-                <circle cx="16" cy="8" r="4" fill="#FF5A26" />
-                <circle cx="8" cy="16" r="4" fill="#FF5A26" />
-                <circle cx="16" cy="16" r="4" fill="#FF5A26" fillOpacity="0.85" />
-              </svg>
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#FF5A26] to-amber-500 flex items-center justify-center text-white shadow-sm shrink-0">
+              <GraduationCap className="w-5 h-5" />
             </div>
-            <div>
-              <span className="text-xl font-extrabold tracking-tight text-slate-900 block leading-none">
-                Foco<span className="text-[#FF5A26]">tech</span>
+            <div className="min-w-0">
+              <span className="font-display text-lg font-extrabold tracking-tight text-slate-900 block leading-none">
+                Nusantara<span className="text-[#FF5A26]">Edu</span>
               </span>
-              <span className="text-[10px] font-medium text-slate-400 tracking-wider uppercase mt-1 block">
-                Nusantara LMS
+              <span className="text-[10px] font-bold text-slate-400 tracking-wider uppercase mt-1 block truncate">
+                SMAN 1 Unggulan
               </span>
             </div>
           </button>
@@ -144,16 +154,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             onClick={onCloseMobile}
             aria-label="Tutup menu navigasi"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 lg:hidden"
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 lg:hidden cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation List */}
-        <div className="flex-1 overflow-y-auto px-4 py-6 space-y-1">
+        <div className="flex-1 overflow-y-auto px-3.5 py-5 space-y-1">
           <div className="px-3 pb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Menu
+            Navigasi Utama
           </div>
 
           <nav className="space-y-1">
@@ -168,24 +178,28 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onSelectTab(item.id);
                     onCloseMobile();
                   }}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-150 ${
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[13px] font-semibold border transition-all duration-150 cursor-pointer ${
                     isActive
-                      ? 'bg-[#FFF3EB] text-[#FF5A26]'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                      ? `${activeAccentClass} shadow-2xs`
+                      : 'border-transparent text-slate-600 hover:text-slate-900 hover:bg-white/80'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <Icon
-                      className={`w-4 h-4 transition-colors ${
-                        isActive ? 'text-[#FF5A26]' : 'text-slate-400'
+                      className={`w-4 h-4 shrink-0 transition-colors ${
+                        isActive ? activeIconClass : 'text-slate-400'
                       }`}
                     />
-                    <span>{item.label}</span>
+                    <span className="truncate">{item.label}</span>
                   </div>
 
                   {item.badge && item.badge > 0 ? (
-                    <span className="w-5 h-5 rounded-full bg-[#FF5A26] text-white text-[11px] font-bold flex items-center justify-center">
+                    <span className="w-5 h-5 rounded-full bg-[#FF5A26] text-white text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
                       {item.badge}
+                    </span>
+                  ) : item.badgeText ? (
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 shrink-0">
+                      {item.badgeText}
                     </span>
                   ) : null}
                 </button>
@@ -194,26 +208,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </nav>
         </div>
 
-        {/* Bottom Card - Upgrade / Exam Portal matching reference illustration */}
-        <div className="p-4 m-3 rounded-2xl bg-gradient-to-b from-[#FFF5F0] to-[#FFEBE0] border border-[#FFD9C6]/60 relative overflow-hidden shadow-xs">
-          {/* Decorative background shape */}
-          <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-[#FF8A65]/20 rounded-full blur-xl pointer-events-none" />
+        {/* Bottom Card - Tryout UTBK */}
+        <div className="p-4 mx-3.5 mb-3 rounded-2xl bg-slate-900 text-white relative overflow-hidden shadow-md">
+          <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-[#FF5A26]/25 rounded-full blur-xl pointer-events-none" />
 
-          {/* Red banner flag icon element */}
-          <div className="w-8 h-8 rounded-lg bg-[#FF5A26] text-white flex items-center justify-center mb-3 shadow-sm">
-            <Sparkles className="w-4 h-4" />
+          <div className="flex items-center gap-2.5 mb-2.5 relative">
+            <div className="w-8 h-8 rounded-lg bg-[#FF5A26] text-white flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="font-display text-sm font-bold text-white leading-tight">
+                Tryout UTBK
+              </h4>
+              <span className="text-[10px] text-slate-400 font-medium">
+                Bank 5.000+ Soal
+              </span>
+            </div>
           </div>
-
-          <h4 className="text-sm font-bold text-slate-900 leading-tight">
-            Tryout Nasional UTBK!
-          </h4>
-          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-            Akses bank 5.000+ soal pembahasan guru penggerak.
-          </p>
 
           <button
             onClick={onOpenExamPortal}
-            className="mt-3.5 w-full py-2.5 px-3 bg-[#FF5A26] hover:bg-[#E84E1D] text-white text-xs font-bold rounded-xl transition-colors shadow-sm flex items-center justify-center gap-1.5"
+            className="w-full py-2 px-3 bg-[#FF5A26] hover:bg-[#E84E1D] text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <span>Mulai Simulasi</span>
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -222,16 +237,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Logout Button */}
         {onLogout && (
-          <div className="px-3 pb-3">
+          <div className="px-3.5 pb-3.5">
             <button
               onClick={() => {
                 onCloseMobile();
                 onLogout();
               }}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-rose-200/80 bg-rose-50/60 hover:bg-rose-100/80 text-rose-600 text-xs font-bold transition-all cursor-pointer shadow-2xs hover:scale-101"
+              className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border border-rose-200 bg-rose-50/80 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-colors cursor-pointer"
               title="Keluar dari sesi saat ini"
             >
-              <LogOut className="w-3.5 h-3.5 text-rose-500" />
+              <LogOut className="w-3.5 h-3.5 text-rose-600" />
               <span>Keluar Akun (Logout)</span>
             </button>
           </div>

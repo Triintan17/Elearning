@@ -17,7 +17,7 @@ import {
   Volume,
 } from 'lucide-react';
 import { Course, Lesson } from '../types/index.ts';
-import { getLessonNarrationScript } from '../utils/learningLogic.ts';
+import { getLessonNarrationScript, getYouTubeEmbedUrl, isYouTubeUrl } from '../utils/learningLogic.ts';
 
 interface EducationalVideoPlayerProps {
   course: Course;
@@ -58,6 +58,7 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
 
   // Web Audio Context & Nodes
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -70,6 +71,49 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
   const [lastSpokenSectionId, setLastSpokenSectionId] = useState<number>(-1);
   const [audioActivated, setAudioActivated] = useState<boolean>(false);
   const [showVolumeSlider, setShowVolumeSlider] = useState<boolean>(false);
+  const [videoError, setVideoError] = useState<boolean>(false);
+
+  const youtubeEmbedUrl = getYouTubeEmbedUrl(lesson.videoUrl);
+  const isYouTubeVideo = Boolean(
+    youtubeEmbedUrl &&
+      (lesson.videoSourceType === 'youtube' ||
+        lesson.videoSourceType === 'url' ||
+        isYouTubeUrl(lesson.videoUrl))
+  );
+
+  const hasCustomVideo = Boolean(
+    !isYouTubeVideo &&
+      lesson.videoUrl &&
+      (lesson.videoSourceType === 'upload' || lesson.videoSourceType === 'url') &&
+      !videoError
+  );
+
+  useEffect(() => {
+    setVideoError(false);
+  }, [lesson.id, lesson.videoUrl]);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !hasCustomVideo) return;
+    vid.muted = isMuted;
+    vid.volume = internalVolume;
+    vid.playbackRate = playbackSpeed;
+    if (isPlaying) {
+      vid.play().catch(() => {});
+    } else {
+      vid.pause();
+    }
+  }, [hasCustomVideo, isPlaying, isMuted, internalVolume, playbackSpeed]);
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid || !hasCustomVideo) return;
+    if (Math.abs(vid.currentTime - currentTimeSec) > 2.5) {
+      try {
+        vid.currentTime = currentTimeSec;
+      } catch (e) {}
+    }
+  }, [currentTimeSec, hasCustomVideo]);
 
   // Get current pedagogical narration and subtitle for this moment
   const narration = getLessonNarrationScript(
@@ -171,8 +215,15 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
     [isMuted, internalVolume, playbackSpeed, ensureAudioContext]
   );
 
-  // Trigger speech when narration section changes or when playing
+  // Trigger speech when narration section changes or when playing (skip for YouTube embeds)
   useEffect(() => {
+    if (isYouTubeVideo) {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      setIsTeacherSpeaking(false);
+      return;
+    }
     if (isPlaying && !isMuted) {
       if (narration.sectionId !== lastSpokenSectionId) {
         setLastSpokenSectionId(narration.sectionId);
@@ -186,6 +237,7 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
       setIsTeacherSpeaking(false);
     }
   }, [
+    isYouTubeVideo,
     isPlaying,
     isMuted,
     narration.sectionId,
@@ -197,7 +249,7 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
 
   // Ambient educational studio background tone (Web Audio API)
   useEffect(() => {
-    if (isPlaying && !isMuted && internalVolume > 0) {
+    if (!isYouTubeVideo && isPlaying && !isMuted && internalVolume > 0) {
       const ctx = ensureAudioContext();
       if (ctx) {
         if (!synthOscRef.current) {
@@ -250,7 +302,7 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
         synthGainRef.current = null;
       }
     };
-  }, [isPlaying, isMuted, internalVolume, ensureAudioContext]);
+  }, [isYouTubeVideo, isPlaying, isMuted, internalVolume, ensureAudioContext]);
 
   // Stop speech & audio on component unmount
   useEffect(() => {
@@ -579,22 +631,45 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
       ref={containerRef}
       className="bg-black rounded-3xl overflow-hidden shadow-2xl relative select-none border border-slate-800"
     >
-      {/* Visual Canvas Stage */}
+      {/* Visual Canvas, Uploaded Video, or YouTube Embed Stage */}
       <div className="relative aspect-video w-full flex items-center justify-center overflow-hidden bg-black">
-        <canvas
-          ref={canvasRef}
-          width={960}
-          height={540}
-          className="w-full h-full object-cover cursor-pointer"
-          onClick={() => {
-            ensureAudioContext();
-            setHasStarted(true);
-            onTogglePlay();
-          }}
-        />
+        {isYouTubeVideo && youtubeEmbedUrl ? (
+          <iframe
+            src={youtubeEmbedUrl}
+            title={lesson.title}
+            className="w-full h-full border-0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowFullScreen
+          />
+        ) : hasCustomVideo ? (
+          <video
+            ref={videoRef}
+            src={lesson.videoUrl}
+            playsInline
+            onError={() => setVideoError(true)}
+            onClick={() => {
+              ensureAudioContext();
+              setHasStarted(true);
+              onTogglePlay();
+            }}
+            className="w-full h-full object-contain bg-black cursor-pointer"
+          />
+        ) : (
+          <canvas
+            ref={canvasRef}
+            width={960}
+            height={540}
+            className="w-full h-full object-cover cursor-pointer"
+            onClick={() => {
+              ensureAudioContext();
+              setHasStarted(true);
+              onTogglePlay();
+            }}
+          />
+        )}
 
-        {/* Big Center Play / Pause Overlay (Only if not completed) */}
-        {!isCompleted && (!isPlaying || !hasStarted) && (
+        {/* Big Center Play / Pause Overlay (Only for Canvas / File Video) */}
+        {!isYouTubeVideo && !isCompleted && (!isPlaying || !hasStarted) && (
           <button
             onClick={() => {
               ensureAudioContext();
@@ -610,7 +685,7 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
         )}
 
         {/* Video Completed Full End-Card Overlay */}
-        {isCompleted && (
+        {!isYouTubeVideo && isCompleted && (
           <div className="absolute inset-0 bg-black/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-30 animate-in fade-in zoom-in-95">
             <div className="w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-xl shadow-emerald-500/30 mb-3 animate-bounce">
               <Sparkles className="w-8 h-8" />
@@ -656,77 +731,81 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
           </div>
         )}
 
-        {/* Top Video Header HUD */}
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between text-white text-xs font-semibold bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl z-10">
-          <div className="flex items-center gap-2">
-            <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                isPlaying ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'
-              }`}
-            />
-            <span className="truncate max-w-[200px] md:max-w-xs font-bold">
-              {lesson.title}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 md:gap-3">
-            {/* Real-time Teacher Audio State Indicator Badge */}
-            <button
-              onClick={handleReplayTeacherSpeech}
-              title="Klik untuk dengarkan penjelasan suara guru saat ini"
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] md:text-xs font-bold transition-all shadow-xs ${
-                isTeacherSpeaking
-                  ? 'bg-emerald-500 text-white animate-pulse'
-                  : isMuted
-                  ? 'bg-red-500/20 text-red-300 border border-red-500/40'
-                  : 'bg-orange-500/20 text-orange-300 hover:bg-orange-500/40 border border-orange-500/30'
-              }`}
-            >
-              <Mic className="w-3.5 h-3.5" />
-              <span>
-                {isTeacherSpeaking
-                  ? '🎙️ Guru Sedang Berbicara...'
-                  : isMuted
-                  ? '🔇 Audio Mati'
-                  : '🔊 Suara Guru Aktif (Klik Dengarkan)'}
-              </span>
-            </button>
-
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-orange-500/20 text-orange-400 text-[10px] font-extrabold uppercase tracking-wider border border-orange-500/30">
-              🔴 Live HD
-            </span>
-          </div>
-        </div>
-
-        {/* Teacher PIP (Picture-In-Picture) Webcam Badge */}
-        <div className="absolute top-16 right-4 w-28 h-20 md:w-36 md:h-24 rounded-2xl overflow-hidden border-2 border-white/20 shadow-xl bg-slate-900 pointer-events-none z-10 hidden sm:block">
-          <img
-            src={course.teacherAvatar}
-            alt={course.teacher}
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/85 to-transparent p-1.5 text-center">
-            <p className="text-[10px] text-white font-extrabold truncate">{course.teacher}</p>
-            <div className="flex items-center justify-center gap-1 mt-0.5">
+        {/* Top Video Header HUD (Skipped on YouTube iframe so YouTube native title/controls stay accessible) */}
+        {!isYouTubeVideo && (
+          <div className="absolute top-4 left-4 right-4 flex items-center justify-between text-white text-xs font-semibold bg-black/60 backdrop-blur-md px-4 py-2 rounded-xl z-10">
+            <div className="flex items-center gap-2">
               <span
-                className={`w-1.5 h-1.5 rounded-full ${
-                  isTeacherSpeaking
-                    ? 'bg-emerald-400 animate-ping'
-                    : isPlaying
-                    ? 'bg-emerald-400'
-                    : 'bg-amber-400'
+                className={`w-2.5 h-2.5 rounded-full ${
+                  isPlaying ? 'bg-emerald-500 animate-pulse' : 'bg-amber-400'
                 }`}
               />
-              <span className="text-[9px] text-emerald-400 font-bold block leading-none">
-                {isTeacherSpeaking ? 'Bicara (id-ID)' : isPlaying ? 'Mengajar' : 'Standby'}
+              <span className="truncate max-w-[200px] md:max-w-xs font-bold">
+                {lesson.title}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 md:gap-3">
+              {/* Real-time Teacher Audio State Indicator Badge */}
+              <button
+                onClick={handleReplayTeacherSpeech}
+                title="Klik untuk dengarkan penjelasan suara guru saat ini"
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] md:text-xs font-bold transition-all shadow-xs ${
+                  isTeacherSpeaking
+                    ? 'bg-emerald-500 text-white animate-pulse'
+                    : isMuted
+                    ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                    : 'bg-orange-500/20 text-orange-300 hover:bg-orange-500/40 border border-orange-500/30'
+                }`}
+              >
+                <Mic className="w-3.5 h-3.5" />
+                <span>
+                  {isTeacherSpeaking
+                    ? '🎙️ Guru Sedang Berbicara...'
+                    : isMuted
+                    ? '🔇 Audio Mati'
+                    : '🔊 Suara Guru Aktif (Klik Dengarkan)'}
+                </span>
+              </button>
+
+              <span className="hidden sm:inline-block px-2 py-0.5 rounded bg-orange-500/20 text-orange-400 text-[10px] font-extrabold uppercase tracking-wider border border-orange-500/30">
+                🔴 Live HD
               </span>
             </div>
           </div>
-        </div>
+        )}
+
+        {/* Teacher PIP (Picture-In-Picture) Webcam Badge */}
+        {!isYouTubeVideo && (
+          <div className="absolute top-16 right-4 w-28 h-20 md:w-36 md:h-24 rounded-2xl overflow-hidden border-2 border-white/20 shadow-xl bg-slate-900 pointer-events-none z-10 hidden sm:block">
+            <img
+              src={course.teacherAvatar}
+              alt={course.teacher}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+            />
+            <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/85 to-transparent p-1.5 text-center">
+              <p className="text-[10px] text-white font-extrabold truncate">{course.teacher}</p>
+              <div className="flex items-center justify-center gap-1 mt-0.5">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isTeacherSpeaking
+                      ? 'bg-emerald-400 animate-ping'
+                      : isPlaying
+                      ? 'bg-emerald-400'
+                      : 'bg-amber-400'
+                  }`}
+                />
+                <span className="text-[9px] text-emerald-400 font-bold block leading-none">
+                  {isTeacherSpeaking ? 'Bicara (id-ID)' : isPlaying ? 'Mengajar' : 'Standby'}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Floating Synchronized Subtitles Overlay */}
-        {showSubtitles && (
+        {!isYouTubeVideo && showSubtitles && (
           <div className="absolute bottom-14 inset-x-4 md:inset-x-8 flex justify-center pointer-events-none z-10">
             <div className="bg-black/85 backdrop-blur-sm text-white text-xs md:text-sm font-semibold px-4 py-2.5 rounded-2xl text-center max-w-xl shadow-2xl border border-white/10 leading-relaxed">
               <p className="text-orange-400 text-[10px] uppercase font-bold tracking-wider mb-0.5">
@@ -739,7 +818,37 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
       </div>
 
       {/* Bottom Scrubber & Control Bar */}
-      <div className="bg-slate-950/95 backdrop-blur-md px-4 py-3 border-t border-slate-800 relative z-20 space-y-2">
+      {isYouTubeVideo ? (
+        <div className="bg-slate-950/95 backdrop-blur-md px-4 py-3 border-t border-slate-800 relative z-20 flex flex-wrap items-center justify-between gap-3 text-white text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[10px] font-extrabold uppercase tracking-wider shrink-0">
+              YouTube Terintegrasi
+            </span>
+            <span className="font-bold truncate text-slate-200">{lesson.title}</span>
+            <span className="text-[11px] font-mono text-slate-400 shrink-0">({lesson.duration})</span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onComplete}
+              className="px-3.5 py-1.5 rounded-xl bg-[#FF5A26] hover:bg-[#E84E1D] text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Klaim +50 XP Selesai Nonton</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleFullscreen}
+              className="w-8 h-8 rounded-lg bg-white/10 hover:bg-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
+              title="Layar Penuh"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="bg-slate-950/95 backdrop-blur-md px-4 py-3 border-t border-slate-800 relative z-20 space-y-2">
         {/* Chapter Milestones Bar */}
         <div className="hidden sm:flex items-center justify-between text-[10px] font-mono text-slate-400 px-1">
           {[
@@ -937,7 +1046,8 @@ export const EducationalVideoPlayer: React.FC<EducationalVideoPlayerProps> = ({
             </button>
           </div>
         </div>
-      </div>
+        </div>
+      )}
     </div>
   );
 };

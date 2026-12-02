@@ -14,8 +14,11 @@ export interface UserProfile {
   totalCoursesInProgress: number;
   totalCoursesCompleted: number;
   weeklyWatchTimeHours: number;
+  childId?: string;
   childName?: string;
   childNis?: string;
+  subjectSpecialty?: string;
+  email?: string;
 }
 
 export interface QuizQuestion {
@@ -32,6 +35,10 @@ export interface Lesson {
   duration: string;
   videoTime: string;
   videoUrl?: string;
+  videoSourceType?: 'canvas' | 'url' | 'upload' | 'youtube';
+  attachmentName?: string;
+  attachmentSize?: string;
+  attachmentUrl?: string;
   summary: string;
   keyPoints: string[];
   quiz: QuizQuestion[];
@@ -42,6 +49,7 @@ export interface Course {
   code: string;
   title: string;
   category: string;
+  description?: string;
   teacher: string;
   teacherTitle: string;
   teacherAvatar: string;
@@ -58,6 +66,24 @@ export interface Course {
   lessons: Lesson[];
 }
 
+export type StudentSubmissionMode = 'text' | 'file' | 'both';
+
+export interface StudentAssignmentSubmission {
+  studentId: string;
+  studentName: string;
+  studentClass?: string;
+  status: 'belum_dikumpulkan' | 'menunggu_dinilai' | 'selesai_dinilai';
+  submissionMode?: StudentSubmissionMode;
+  studentAnswer?: string;
+  studentAttachmentName?: string;
+  studentAttachmentSize?: string;
+  studentAttachmentUrl?: string;
+  studentAttachmentType?: string;
+  score?: number;
+  teacherFeedback?: string;
+  submittedAt?: string;
+}
+
 export interface Assignment {
   id: string;
   title: string;
@@ -68,9 +94,41 @@ export interface Assignment {
   score?: number;
   status: 'belum_dikumpulkan' | 'menunggu_dinilai' | 'selesai_dinilai';
   description: string;
+  attachmentName?: string;
+  attachmentSize?: string;
+  attachmentUrl?: string;
+  submissionMode?: StudentSubmissionMode;
   studentAnswer?: string;
+  studentAttachmentName?: string;
+  studentAttachmentSize?: string;
+  studentAttachmentUrl?: string;
+  studentAttachmentType?: string;
   teacherFeedback?: string;
   submittedAt?: string;
+  submissionsByStudent?: Record<string, StudentAssignmentSubmission>;
+}
+
+export type DayOfWeek = 'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | 'Jumat';
+
+export interface ScheduleSession {
+  id: string;
+  time: string;
+  subject: string;
+  teacher: string;
+  room: string;
+  type: string;
+}
+
+export type WeeklyTimetable = Record<DayOfWeek, ScheduleSession[]>;
+
+export interface SchoolAnnouncement {
+  id: string;
+  title: string;
+  content: string;
+  category: 'Akademik' | 'Tugas' | 'Ujian' | 'Umum';
+  author: string;
+  createdAt: string;
+  isPinned?: boolean;
 }
 
 export interface LeaderboardEntry {
